@@ -301,14 +301,14 @@
     transition: transform .2s ease, border-color .2s ease;
   }
   .stat:hover { transform: translateY(-2px); border-color: var(--gold); }
-  .stat-icon {
+  .stat .stat-icon {
     width: 44px; height: 44px; border-radius: 13px; flex: none;
     display: inline-flex; align-items: center; justify-content: center;
     background: var(--tile-grad); color: var(--gold-deep);
   }
-  .stat-icon .ico { width: 21px; height: 21px; }
+  .stat .stat-icon .ico { width: 21px; height: 21px; }
   .stat b { display: block; font-size: 20px; font-weight: 800; color: var(--gold-deep); line-height: 1.4; }
-  .stat span { display: block; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+  .stat > div > span { display: block; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
 
   /* ---------- buttons ---------- */
   .btn {
@@ -366,7 +366,7 @@
   .field-error.show { display: block; }
   .form-error { display: none; color: var(--danger); font-size: 13px; font-weight: 600; margin-top: 10px; }
   .form-error.show { display: block; }
-  .form-actions { display: flex; justify-content: flex-start; margin-top: 16px; }
+  .form-actions { display: flex; justify-content: flex-start; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
   .opt-rows { display: flex; flex-direction: column; gap: 9px; }
   .opt-row { display: flex; align-items: center; gap: 9px; }
   .opt-index {
@@ -458,7 +458,8 @@
   .bar { height: 12px; background: var(--gold-light); border-radius: 999px; overflow: hidden; }
   .bar > i { display: block; height: 100%; width: 0; border-radius: 999px; background: var(--gold-grad); transition: width .9s cubic-bezier(.2, .7, .3, 1); }
   .res-empty { font-size: 13.5px; color: var(--muted); background: var(--surface-2); border: 1px dashed var(--line); border-radius: 13px; padding: 12px 15px; text-align: center; }
-  .results-actions { display: flex; justify-content: center; margin-top: 22px; }
+  .results-actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 22px; }
+  .results-toolbar { display: flex; justify-content: flex-end; margin-bottom: 12px; }
 
   /* ---------- empty states ---------- */
   .empty { text-align: center; padding: 40px 22px; max-width: 520px; margin: 0 auto; }
@@ -609,6 +610,38 @@
   }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+  /* ---------- password toggle ---------- */
+  .pass-wrap { position: relative; }
+  .pass-wrap .input { padding-left: 48px; }
+  .pass-toggle {
+    position: absolute; left: 6px; top: 50%; transform: translateY(-50%);
+    width: 36px; height: 36px; border-radius: 10px; color: var(--muted); z-index: 1;
+  }
+  .pass-toggle .ico { width: 19px; height: 19px; }
+  .pass-toggle:hover { background: var(--gold-light); color: var(--gold-deep); }
+
+  /* ---------- nav notification dot ---------- */
+  .nav-txt { display: inline-flex; align-items: center; gap: 7px; }
+  .nav-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: #d9534f; flex: none;
+    box-shadow: 0 0 0 2px var(--glass-strong); animation: dotPulse 1.8s ease-in-out infinite;
+  }
+  @keyframes dotPulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.25); opacity: .7; } }
+
+  /* ---------- quick entry ---------- */
+  .quick-card { margin-top: 18px; }
+  .quick-head { display: flex; align-items: center; gap: 9px; margin-bottom: 4px; }
+  .quick-head h3 { font-size: 16px; font-weight: 800; display: inline-flex; align-items: center; gap: 8px; }
+  .quick-head h3 .ico { color: var(--gold); }
+  .quick-help { font-size: 13px; color: var(--muted); line-height: 1.9; margin-bottom: 8px; }
+  .quick-help b { color: var(--gold-deep); }
+  .quick-sample {
+    direction: rtl; text-align: right; white-space: pre-wrap; font-family: inherit; font-size: 13.5px; line-height: 1.9;
+    margin: 4px 0 10px; padding: 10px 14px; border-radius: 14px; background: var(--surface-2);
+    border: 1px dashed var(--line); color: var(--ink);
+  }
+  .quick-input { min-height: 160px; resize: vertical; line-height: 1.9; }
+
   /* ---------- animations ---------- */
   @keyframes fadeUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
   @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
@@ -638,9 +671,9 @@
     .card { padding: 18px; }
     .view-head h2 { font-size: 22px; }
     .stat { padding: 10px; gap: 8px; }
-    .stat-icon { width: 36px; height: 36px; border-radius: 11px; }
-    .stat-icon .ico { width: 18px; height: 18px; }
-    .stat span { font-size: 11.5px; }
+    .stat .stat-icon { width: 36px; height: 36px; border-radius: 11px; }
+    .stat .stat-icon .ico { width: 18px; height: 18px; }
+    .stat > div > span { font-size: 11.5px; }
     .stat b { font-size: 18px; }
     .admin-q-opts { padding-right: 0; }
     .res-line { flex-wrap: wrap; gap: 2px 10px; }
@@ -699,7 +732,10 @@
       <label class="label" for="loginPhone">شماره تلفن</label>
       <input type="tel" id="loginPhone" class="input" placeholder="مثلاً ۰۹۱۲۳۴۵۶۷۸۹" inputmode="numeric" autocomplete="username">
       <label class="label" for="loginPass">رمز عبور</label>
-      <input type="password" id="loginPass" class="input" placeholder="رمز عبور خود را وارد کنید" autocomplete="current-password">
+      <div class="pass-wrap">
+        <input type="password" id="loginPass" class="input" placeholder="رمز عبور خود را وارد کنید" autocomplete="current-password">
+        <button type="button" class="icon-btn pass-toggle" data-action="toggle-pass" data-target="loginPass" aria-label="نمایش رمز عبور" title="نمایش رمز عبور" aria-pressed="false"><i class="ico-slot" data-ico="eye"></i></button>
+      </div>
       <p class="form-error" id="loginErr"></p>
       <button type="submit" class="btn btn-gold"><i class="ico-slot" data-ico="arrowLeft"></i> ورود به سایت</button>
     </form>
@@ -712,7 +748,10 @@
       <input type="tel" id="regPhone" class="input" placeholder="مثلاً ۰۹۱۲۳۴۵۶۷۸۹" inputmode="numeric" autocomplete="tel">
       <p class="field-error" id="regPhoneErr"></p>
       <label class="label" for="regPass">رمز عبور</label>
-      <input type="password" id="regPass" class="input" placeholder="حداقل ۶ کاراکتر" autocomplete="new-password">
+      <div class="pass-wrap">
+        <input type="password" id="regPass" class="input" placeholder="حداقل ۶ کاراکتر" autocomplete="new-password">
+        <button type="button" class="icon-btn pass-toggle" data-action="toggle-pass" data-target="regPass" aria-label="نمایش رمز عبور" title="نمایش رمز عبور" aria-pressed="false"><i class="ico-slot" data-ico="eye"></i></button>
+      </div>
       <p class="field-error" id="regPassErr"></p>
       <p class="form-error" id="regErr"></p>
       <button type="submit" class="btn btn-gold"><i class="ico-slot" data-ico="user"></i> ثبت نام و ورود</button>
@@ -788,7 +827,7 @@
       <div class="container panel">
         <div class="panel-head">
           <button type="button" class="icon-btn back-btn" data-action="go-back" aria-label="بازگشت" title="بازگشت"><i class="ico-slot" data-ico="arrowRight"></i></button>
-          <h2><i class="ico-slot" data-ico="users"></i> حساب کاربران</h2>
+          <h2><i class="ico-slot" data-ico="users"></i> حساب‌ها</h2>
         </div>
         <p class="panel-desc">فهرست حسابهای ثبتشده. با دکمه گفتوگو با هر کاربر صحبت کنید یا حسابش را حذف کنید.</p>
         <div id="usersContent"></div>
@@ -857,15 +896,15 @@
     <div class="drawer-scroll">
       <div class="nav-group">
         <button type="button" class="nav-item" data-nav-item="home" data-nav="home"><i class="ico-slot" data-ico="home"></i><span>صفحه اصلی</span></button>
-        <button type="button" class="nav-item" data-nav-item="survey" data-nav="survey"><i class="ico-slot" data-ico="clipboard"></i><span>نظرسنجی</span></button>
+        <button type="button" class="nav-item" data-nav-item="survey" data-nav="survey"><i class="ico-slot" data-ico="clipboard"></i><span class="nav-txt">نظرسنجی<span class="nav-dot" data-dot="survey" hidden></span></span></button>
       </div>
       <div class="drawer-sep"></div>
       <div class="nav-group">
         <button type="button" class="nav-item" data-nav-item="account" data-nav="account" data-role="user"><i class="ico-slot" data-ico="user"></i><span>حساب کاربری</span></button>
-        <button type="button" class="nav-item" data-nav-item="users" data-nav="users" data-role="admin"><i class="ico-slot" data-ico="users"></i><span>حساب کاربران</span></button>
+        <button type="button" class="nav-item" data-nav-item="users" data-nav="users" data-role="admin"><i class="ico-slot" data-ico="users"></i><span>حساب‌ها</span></button>
         <button type="button" class="nav-item" data-nav-item="settings" data-nav="settings"><i class="ico-slot" data-ico="gear"></i><span>تنظیمات</span></button>
-        <button type="button" class="nav-item" data-nav-item="support" data-nav="support" data-role="user"><i class="ico-slot" data-ico="headset"></i><span>ارتباط با پشتیبانی</span></button>
-        <button type="button" class="nav-item" data-nav-item="messages" data-nav="messages" data-role="admin"><i class="ico-slot" data-ico="chat"></i><span>پیام‌ها و ارتباطات</span></button>
+        <button type="button" class="nav-item" data-nav-item="support" data-nav="support" data-role="user"><i class="ico-slot" data-ico="headset"></i><span class="nav-txt">ارتباط با پشتیبانی<span class="nav-dot" data-dot="support" hidden></span></span></button>
+        <button type="button" class="nav-item" data-nav-item="messages" data-nav="messages" data-role="admin"><i class="ico-slot" data-ico="chat"></i><span class="nav-txt">پیام‌ها و ارتباطات<span class="nav-dot" data-dot="messages" hidden></span></span></button>
       </div>
     </div>
     <div class="drawer-foot">هم قدم با ولی · نظرسنجی</div>
@@ -981,7 +1020,10 @@
     logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
     shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
     phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/>',
-    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>'
+    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+    printer: '<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
+    eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+    eyeOff: '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><path d="m1 1 22 22"/>'
   };
   function icon(name, extraClass) {
     var fill = name === 'starFill';
@@ -1031,6 +1073,62 @@
     return state.questions.reduce(function (sum, q) {
       return sum + q.options.reduce(function (a, o) { return a + (Number(o.votes) || 0); }, 0);
     }, 0);
+  }
+
+  /* ---------- notification dots (per-user, per-browser "seen" state) ---------- */
+  var SEEN_PREFIX = 'hamGhadam_seen_v1_';
+  var seen = { questions: [], chatsAt: 0, msgsAt: 0 };
+  function loadSeen() {
+    seen = { questions: [], chatsAt: 0, msgsAt: 0 };
+    if (!currentUser) return;
+    try {
+      var raw = JSON.parse(localStorage.getItem(SEEN_PREFIX + currentUser.id));
+      if (raw && typeof raw === 'object') {
+        seen.questions = Array.isArray(raw.questions) ? raw.questions.map(String) : [];
+        seen.chatsAt = Number(raw.chatsAt) || 0;
+        seen.msgsAt = Number(raw.msgsAt) || 0;
+      }
+    } catch (e) {}
+  }
+  function saveSeen() {
+    if (!currentUser) return;
+    try { localStorage.setItem(SEEN_PREFIX + currentUser.id, JSON.stringify(seen)); } catch (e) {}
+  }
+  function maxAdminMsgAt() {
+    var chat = currentUser ? getChat(currentUser.id) : null;
+    var m = 0;
+    if (chat) chat.messages.forEach(function (x) { if (x.from === 'admin' && (x.at || 0) > m) m = x.at; });
+    return m;
+  }
+  function maxUserMsgAt() {
+    var m = 0;
+    state.chats.forEach(function (c) { (c.messages || []).forEach(function (x) { if (x.from === 'user' && (x.at || 0) > m) m = x.at; }); });
+    return m;
+  }
+  function hasUnseen() {
+    if (!currentUser) return { support: false, messages: false, survey: false };
+    if (isAdmin()) return { support: false, messages: maxUserMsgAt() > seen.msgsAt, survey: false };
+    var hasNewQ = state.questions.some(function (q) { return seen.questions.indexOf(String(q.id)) === -1; });
+    return { support: maxAdminMsgAt() > seen.chatsAt, messages: false, survey: hasNewQ };
+  }
+  function markSeenForScreen(scr) {
+    if (!currentUser) return;
+    var changed = false;
+    if (scr === 'survey' && !isAdmin()) {
+      var ids = state.questions.map(function (q) { return String(q.id); });
+      if (ids.join(',') !== seen.questions.join(',')) { seen.questions = ids; changed = true; }
+    } else if (scr === 'support' && !isAdmin()) {
+      var a = maxAdminMsgAt();
+      if (a > seen.chatsAt) { seen.chatsAt = a; changed = true; }
+    } else if ((scr === 'messages' || scr === 'chat') && isAdmin()) {
+      var u = maxUserMsgAt();
+      if (u > seen.msgsAt) { seen.msgsAt = u; changed = true; }
+    }
+    if (changed) saveSeen();
+  }
+  function updateNavDots() {
+    var d = hasUnseen();
+    $$('#drawer .nav-dot').forEach(function (el) { el.hidden = !d[el.dataset.dot]; });
   }
 
   /* ---------- server (Supabase) ---------- */
@@ -1234,9 +1332,22 @@
         var el = document.getElementById(id); if (el) el.value = '';
         clearFieldErr(id);
       });
+      ['loginPass', 'regPass', 'accPass'].forEach(function (id) { setPassVisible(id, false); });
       ['loginPhone', 'loginPass'].forEach(function (id) { var el = document.getElementById(id); if (el) el.classList.remove('invalid'); });
       var le = $('#loginErr'); if (le) { le.textContent = ''; le.classList.remove('show'); }
       window.scrollTo(0, 0);
+    }
+  }
+  function setPassVisible(id, show) {
+    var inp = document.getElementById(id);
+    if (inp) inp.type = show ? 'text' : 'password';
+    var btn = $('[data-action="toggle-pass"][data-target="' + id + '"]');
+    if (btn) {
+      btn.innerHTML = icon(show ? 'eyeOff' : 'eye');
+      var label = show ? 'پنهان کردن رمز عبور' : 'نمایش رمز عبور';
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('title', label);
+      btn.setAttribute('aria-pressed', show ? 'true' : 'false');
     }
   }
   function enterApp(user, newToken) {
@@ -1249,6 +1360,7 @@
   function startApp() {
     nav = baseNav();
     lastRenderKey = '';
+    loadSeen();
     closeModal();
     try {
       history.replaceState({ hb: 1, auth: 'in', guard: 1, nav: snapshot() }, '');
@@ -1416,9 +1528,11 @@
       '<span class="drawer-user-info"><b>' + esc(currentUser.name) + '</b>' +
       '<small>' + (isAdmin() ? 'مدیر سایت' : faDigits(currentUser.phone)) + '</small></span>';
     $$('#drawer [data-role]').forEach(function (el) { el.hidden = el.dataset.role !== (isAdmin() ? 'admin' : 'user'); });
+    updateNavDots();
   }
   function refresh() {
     if (!currentUser) return;
+    markSeenForScreen(screenOf(nav));
     renderDrawer();
     renderScreen(screenOf(nav));
   }
@@ -1429,6 +1543,7 @@
     var changed = key !== lastRenderKey;
     lastRenderKey = key;
     $$('.view').forEach(function (v) { v.classList.toggle('active', v.id === SCREENS[scr]); });
+    markSeenForScreen(scr);
     updateNavActive();
     renderDrawer();
     setDrawerOpen(nav.drawer);
@@ -1436,6 +1551,7 @@
       renderScreen(scr);
       window.scrollTo(0, 0);
     }
+    updateNavDots();
   }
   window.addEventListener('popstate', function (e) {
     var st = e.state;
@@ -1575,7 +1691,19 @@
         '</div>' +
         '<div id="optionList" class="opt-rows"></div>' +
         '<p id="adminMsg" class="form-error"></p>' +
-        '<div class="form-actions"><button type="button" id="addQBtn" class="btn btn-gold" data-action="add-q">' + icon('plus') + ' ثبت سوال</button></div>' +
+        '<div class="form-actions">' +
+          '<button type="button" id="addQBtn" class="btn btn-gold" data-action="add-q">' + icon('plus') + ' ثبت سوال</button>' +
+          '<button type="button" class="btn btn-soft" data-action="toggle-quick">' + icon('sparkle') + ' وارد کردن سریع</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card form-card quick-card" id="quickCard" hidden>' +
+        '<div class="quick-head"><h3>' + icon('sparkle') + ' وارد کردن سریع سوال‌ها</h3></div>' +
+        '<p class="quick-help">چند سوال را با گزینه‌هایشان یک‌جا بنویسید؛ سایت خودش آن‌ها را جدا می‌کند. قالب هر سوال:</p>' +
+        '<pre class="quick-sample">*متن سوال*\n-گزینه ۱-\n-گزینه ۲-</pre>' +
+        '<p class="quick-help">سوال را بین دو <b>*</b> و هر گزینه را در خط بعدی بین دو <b>-</b> بنویسید. حداقل دو گزینه لازم است. برای سوال بعدی، سوال جدید را در خط بعد بنویسید.</p>' +
+        '<textarea id="quickText" class="input quick-input" rows="7" placeholder="*آیا خوب هستید؟*\n-بله-\n-خیر-" autocomplete="off"></textarea>' +
+        '<p id="quickMsg" class="form-error"></p>' +
+        '<div class="form-actions"><button type="button" class="btn btn-gold" data-action="quick-submit">' + icon('check') + ' ثبت همه سوال‌ها</button></div>' +
       '</div>' +
       '<div class="card list-card"><div id="adminListWrap">' + adminListHTML() + '</div></div>';
     addOptionRow();
@@ -1600,6 +1728,73 @@
     });
   }
 
+  /* ---------- admin: quick entry ---------- */
+  function quickMsgShow(msg) {
+    var el = $('#quickMsg');
+    if (el) { el.textContent = msg || ''; el.classList.toggle('show', !!msg); }
+  }
+  function parseQuickQuestions(raw) {
+    var lines = String(raw || '').replace(/\r\n?/g, '\n').split('\n');
+    var items = [], cur = null;
+    for (var i = 0; i < lines.length; i++) {
+      var s = lines[i].replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+      if (!s) continue;
+      var startsStar = s.charAt(0) === '*', endsStar = s.charAt(s.length - 1) === '*';
+      var startsDash = s.charAt(0) === '-', endsDash = s.charAt(s.length - 1) === '-';
+      if (startsStar || endsStar) {
+        var q = s;
+        if (startsStar) q = q.slice(1);
+        if (q.charAt(q.length - 1) === '*') q = q.slice(0, -1);
+        q = q.trim();
+        if (!q) return { items: [], error: 'خط ' + faNum(i + 1) + ': متن سوال خالی است.' };
+        cur = { text: q, options: [] };
+        items.push(cur);
+      } else if (startsDash || endsDash) {
+        var o = s;
+        if (startsDash) o = o.slice(1);
+        if (o.charAt(o.length - 1) === '-') o = o.slice(0, -1);
+        o = o.trim();
+        if (!cur) return { items: [], error: 'خط ' + faNum(i + 1) + ': قبل از گزینه باید سوال را با *...* بنویسید.' };
+        if (o) cur.options.push(o);
+      } else {
+        return { items: [], error: 'خط ' + faNum(i + 1) + ': قالب این خط درست نیست. سوال را داخل *...* و گزینه را داخل -...- بنویسید.' };
+      }
+    }
+    if (!items.length) return { items: [], error: 'هنوز متنی وارد نکرده‌اید. سوال‌ها را در قالب نمونه بنویسید.' };
+    for (var j = 0; j < items.length; j++) {
+      if (items[j].options.length < 2) return { items: [], error: 'سوال ' + faNum(j + 1) + ' («' + truncate(items[j].text, 40) + '») باید حداقل دو گزینه داشته باشد.' };
+    }
+    return { items: items, error: '' };
+  }
+  function handleQuickSubmit() {
+    var ta = $('#quickText');
+    if (!ta) return;
+    var parsed = parseQuickQuestions(ta.value);
+    if (parsed.error) { quickMsgShow(parsed.error); try { ta.focus(); } catch (e) {} return; }
+    quickMsgShow('');
+    var items = parsed.items;
+    runTask(function () {
+      var chain = Promise.resolve();
+      items.forEach(function (it) {
+        chain = chain.then(function () {
+          return rpc('add_question', { p_token: token, p_text: it.text, p_options: it.options });
+        });
+      });
+      return chain.then(function () { return pull(); });
+    }, function () {
+      refresh();
+      toast(items.length === 1 ? 'سوال با موفقیت اضافه شد.' : faNum(items.length) + ' سوال با موفقیت اضافه شد.');
+    }, function (err) {
+      var msg = errText(err, 'ثبت سوال‌ها انجام نشد. دوباره تلاش کنید.');
+      quickMsgShow(msg);
+      pull().then(function () {
+        if (!currentUser) return;
+        refreshKeepDrafts();
+        quickMsgShow(msg);
+      });
+    });
+  }
+
   /* ---------- results ---------- */
   function renderResultsInto(wrap) {
     var qs = state.questions;
@@ -1610,6 +1805,7 @@
       return;
     }
     var html =
+      '<div class="results-toolbar"><button type="button" class="btn btn-soft btn-sm" data-action="print-results">' + icon('printer') + ' چاپ PDF</button></div>' +
       '<div class="stat-grid" style="margin-top:0;margin-bottom:20px">' +
         '<div class="stat"><span class="stat-icon">' + icon('clipboard') + '</span><div><b>' + faNum(qs.length) + '</b><span>سوال</span></div></div>' +
         '<div class="stat"><span class="stat-icon">' + icon('users') + '</span><div><b>' + faNum(state.participants) + '</b><span>شرکت‌کننده</span></div></div>' +
@@ -1640,10 +1836,111 @@
         (total ? rows : '<div class="res-empty">هنوز پاسخی برای این سوال ثبت نشده است.</div>') +
       '</article>';
     });
+    html += '<div class="results-actions"><button type="button" class="btn btn-gold" data-action="print-results">' + icon('printer') + ' چاپ PDF</button></div>';
     wrap.innerHTML = html;
     setTimeout(function () {
       $$('.bar > i', wrap).forEach(function (el) { el.style.width = (el.dataset.w || 0) + '%'; });
     }, 70);
+  }
+
+  /* ---------- print / save results as PDF ---------- */
+  function printResults() {
+    if (!state.questions.length) { toast('هنوز نتیجه‌ای برای چاپ نیست.'); return; }
+    var ff = '';
+    try {
+      for (var s = 0; s < document.styleSheets.length; s++) {
+        var rules = document.styleSheets[s].cssRules || [];
+        for (var r = 0; r < rules.length; r++) {
+          var rule = rules[r];
+          if ((rule.type === 5 || (rule.cssText && rule.cssText.indexOf('@font-face') === 0)) && rule.cssText) ff += rule.cssText + '\n';
+        }
+      }
+    } catch (e) {}
+    var qs = state.questions;
+    var totalVotes = totalVotesAll();
+    var dateStr = '';
+    try { dateStr = new Date().toLocaleDateString('fa-IR', { year: 'numeric', month: 'long', day: 'numeric' }); } catch (e) {}
+    var qHtml = qs.map(function (q, qi) {
+      var total = q.options.reduce(function (a, o) { return a + (Number(o.votes) || 0); }, 0);
+      var max = q.options.reduce(function (m, o) { return Math.max(m, Number(o.votes) || 0); }, 0);
+      var rows = q.options.map(function (o) {
+        var votes = Number(o.votes) || 0;
+        var pct = total ? Math.round((votes / total) * 100) : 0;
+        var isTop = total > 0 && votes === max;
+        return '<div class="q-row' + (isTop ? ' top' : '') + '">' +
+          '<div class="q-line"><span class="q-name">' + (isTop ? '★ ' : '') + esc(o.text) + '</span>' +
+          '<span class="q-stats"><b>' + faNum(pct) + '٪</b> · ' + faNum(votes) + ' نفر</span></div>' +
+          '<div class="q-bar"><i style="width:' + pct + '%"></i></div>' +
+        '</div>';
+      }).join('');
+      return '<section class="q-card">' +
+        '<div class="q-head"><span class="q-num">' + faNum(qi + 1) + '</span><h2>' + esc(q.text) + '</h2>' +
+        '<span class="q-pill">' + faNum(total) + ' رأی</span></div>' +
+        (total ? rows : '<p class="q-empty">هنوز پاسخی برای این سوال ثبت نشده است.</p>') +
+      '</section>';
+    }).join('');
+    var body =
+      '<header class="rpt-head">' +
+        (LOGO_SRC ? '<img class="rpt-logo" src="' + LOGO_SRC + '" alt="">' : '') +
+        '<div class="rpt-titles"><h1>گزارش نتایج نظرسنجی</h1><p>هم قدم با ولی</p></div>' +
+      '</header>' +
+      '<div class="rpt-meta"><span>تاریخ گزارش: ' + esc(dateStr) + '</span><span>تهیه‌شده توسط مدیر سایت</span></div>' +
+      '<div class="rpt-sum">' +
+        '<div class="rpt-stat"><b>' + faNum(qs.length) + '</b><span>سوال</span></div>' +
+        '<div class="rpt-stat"><b>' + faNum(state.participants) + '</b><span>شرکت‌کننده</span></div>' +
+        '<div class="rpt-stat"><b>' + faNum(totalVotes) + '</b><span>رأی ثبت‌شده</span></div>' +
+      '</div>' +
+      '<main>' + qHtml + '</main>' +
+      '<footer class="rpt-foot">هم قدم با ولی · نظرسنجی و تحلیل پاسخ‌ها</footer>';
+    var css = [
+      '@page { size: A4; margin: 13mm 11mm 14mm; }',
+      '* { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }',
+      'html, body { margin: 0; padding: 0; }',
+      "body { font-family: 'Abar', Tahoma, sans-serif; color: #3b3222; background: #fff; direction: rtl; font-size: 12.5px; line-height: 1.9; }",
+      '.rpt-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 12px; border-bottom: 3px solid #c49a2c; }',
+      '.rpt-logo { height: 68px; width: auto; }',
+      '.rpt-titles h1 { margin: 0; font-size: 22px; font-weight: 900; color: #8f6a12; }',
+      '.rpt-titles p { margin: 0; font-size: 13px; color: #8b7e66; }',
+      '.rpt-meta { display: flex; justify-content: space-between; gap: 10px; font-size: 11.5px; color: #8b7e66; margin: 8px 2px 14px; }',
+      '.rpt-sum { display: flex; gap: 10px; margin-bottom: 16px; }',
+      '.rpt-stat { flex: 1; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid rgba(196,154,44,.35); border-radius: 14px; background: #fdf6e3; }',
+      '.rpt-stat b { font-size: 20px; font-weight: 800; color: #8f6a12; }',
+      '.rpt-stat span { font-size: 12px; color: #8b7e66; }',
+      '.q-card { border: 1px solid rgba(196,154,44,.35); border-radius: 16px; padding: 14px 16px 16px; margin-bottom: 12px; background: #fffdf8; break-inside: avoid; page-break-inside: avoid; }',
+      '.q-head { display: flex; align-items: flex-start; gap: 9px; margin-bottom: 10px; }',
+      '.q-num { flex: none; width: 26px; height: 26px; border-radius: 8px; background: linear-gradient(135deg,#f2d987,#c49a2c); color: #33240a; font-weight: 800; font-size: 12px; display: flex; align-items: center; justify-content: center; }',
+      '.q-head h2 { flex: 1; margin: 0; font-size: 14.5px; font-weight: 800; line-height: 1.8; }',
+      '.q-pill { flex: none; background: #f8ecc9; color: #8f6a12; border-radius: 999px; padding: 1px 10px; font-size: 11px; font-weight: 700; white-space: nowrap; }',
+      '.q-row + .q-row { margin-top: 8px; }',
+      '.q-line { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; margin-bottom: 3px; }',
+      '.q-name { font-weight: 600; }',
+      '.q-row.top .q-name { font-weight: 800; color: #8f6a12; }',
+      '.q-stats { color: #8b7e66; white-space: nowrap; font-size: 11.5px; }',
+      '.q-stats b { color: #8f6a12; font-size: 12.5px; }',
+      '.q-bar { height: 9px; border-radius: 999px; background: #f8ecc9; overflow: hidden; }',
+      '.q-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg,#a87c1a,#e6c35d); }',
+      '.q-empty { margin: 0; font-size: 12px; color: #8b7e66; text-align: center; padding: 8px; border: 1px dashed rgba(196,154,44,.4); border-radius: 10px; }',
+      '.rpt-foot { margin-top: 14px; padding-top: 8px; border-top: 1px solid rgba(196,154,44,.35); text-align: center; font-size: 11px; color: #8b7e66; }'
+    ].join('\n');
+    var old = document.getElementById('printFrame');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var fr = document.createElement('iframe');
+    fr.id = 'printFrame';
+    fr.setAttribute('aria-hidden', 'true');
+    fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+    document.body.appendChild(fr);
+    var doc = fr.contentDocument || (fr.contentWindow && fr.contentWindow.document);
+    if (!doc) { toast('چاپ انجام نشد.'); return; }
+    doc.open();
+    doc.write('<!DOCTYPE html><html dir="rtl" lang="fa"><head><meta charset="utf-8"><title>گزارش نتایج نظرسنجی — هم قدم با ولی</title><style>' + ff + '\n' + css + '</style></head><body>' + body + '</body></html>');
+    doc.close();
+    function fire() {
+      try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { toast('چاپ انجام نشد.'); }
+    }
+    try {
+      if (doc.fonts && doc.fonts.ready && doc.fonts.ready.then) doc.fonts.ready.then(function () { setTimeout(fire, 80); });
+      else setTimeout(fire, 400);
+    } catch (e) { setTimeout(fire, 400); }
   }
 
   /* ---------- user survey ---------- */
@@ -1744,7 +2041,10 @@
           '<input type="tel" id="accPhone" class="input" value="' + esc(currentUser.phone) + '" inputmode="numeric" autocomplete="off">' +
           '<p class="field-error" id="accPhoneErr"></p>' +
           '<label class="label" for="accPass">رمز عبور جدید <span class="optional">(اختیاری)</span></label>' +
-          '<input type="password" id="accPass" class="input" placeholder="اگر نمی‌خواهید تغییر دهید، خالی بگذارید" autocomplete="new-password">' +
+          '<div class="pass-wrap">' +
+            '<input type="password" id="accPass" class="input" placeholder="اگر نمی‌خواهید تغییر دهید، خالی بگذارید" autocomplete="new-password">' +
+            '<button type="button" class="icon-btn pass-toggle" data-action="toggle-pass" data-target="accPass" aria-label="نمایش رمز عبور" title="نمایش رمز عبور" aria-pressed="false">' + icon('eye') + '</button>' +
+          '</div>' +
           '<p class="field-error" id="accPassErr"></p>' +
           '<p class="form-error" id="accMsg"></p>' +
           '<div class="form-actions"><button type="submit" class="btn btn-gold">' + icon('check') + ' ذخیره تغییرات</button></div>' +
@@ -1790,7 +2090,7 @@
     var wrap = $('#usersContent');
     if (!wrap) return;
     var list = usersList();
-    var html = '<div class="card"><div class="list-head"><h3>' + icon('users') + ' حساب‌های کاربران <span class="count-pill">' + faNum(list.length) + '</span></h3></div>';
+    var html = '<div class="card"><div class="list-head"><h3>' + icon('users') + ' حساب‌ها <span class="count-pill">' + faNum(list.length) + '</span></h3></div>';
     if (!list.length) {
       html += '<div class="empty small">هنوز کاربری ثبت نام نکرده است. کاربران پس از ثبت نام در این فهرست نمایش داده می‌شوند.</div>';
     } else {
@@ -2047,6 +2347,13 @@
       return;
     }
 
+    var pb = t.closest('[data-action="toggle-pass"]');
+    if (pb) {
+      var pInp = document.getElementById(pb.dataset.target || '');
+      if (pInp) setPassVisible(pb.dataset.target, pInp.type === 'password');
+      return;
+    }
+
     if (!currentUser) {
       var at = t.closest('[data-action="auth-tab"]');
       if (at) setAuthTab(at.dataset.tab);
@@ -2083,6 +2390,7 @@
       case 'go-back': history.back(); break;
       case 'auth-tab': setAuthTab(a.dataset.tab); break;
       case 'set-tab': go({ tab: a.dataset.tab }); break;
+      case 'print-results': printResults(); break;
       case 'open-chat': go({ panel: 'chat', peer: a.dataset.id, drawer: false }); break;
       case 'add-opt': {
         hideAdminMsg();
@@ -2091,6 +2399,17 @@
         break;
       }
       case 'add-q': handleAddQuestion(); break;
+      case 'toggle-quick': {
+        var qc = $('#quickCard');
+        if (!qc) break;
+        qc.hidden = !qc.hidden;
+        if (!qc.hidden) {
+          try { qc.scrollIntoView({ behavior: state.lite ? 'auto' : 'smooth', block: 'nearest' }); } catch (err) {}
+          var qt = $('#quickText'); if (qt) { try { qt.focus(); } catch (err) {} }
+        }
+        break;
+      }
+      case 'quick-submit': handleQuickSubmit(); break;
       case 'remove-opt': {
         var list = $('#optionList');
         if (!list) break;
@@ -2232,6 +2551,7 @@
       var le = $('#loginErr'); if (le) { le.textContent = ''; le.classList.remove('show'); }
     }
     if (t.id === 'qText' || t.classList.contains('opt-input')) hideAdminMsg();
+    if (t.id === 'quickText') quickMsgShow('');
   });
 
   /* ---------- events: keydown ---------- */
@@ -2270,6 +2590,8 @@
   function refreshKeepDrafts() {
     if (!currentUser) return;
     var vals = {}, radios = {}, focusId = document.activeElement && document.activeElement.id;
+    var quickEl = $('#quickCard'), quickOpen = !!(quickEl && !quickEl.hidden);
+    var quickMsgEl = $('#quickMsg'), quickMsgTxt = quickMsgEl ? quickMsgEl.textContent : '';
     $$('#app input.input, #app textarea.input').forEach(function (el) {
       if (el.id && el.type !== 'password') vals['#' + el.id] = el.value;
     });
@@ -2293,6 +2615,11 @@
         if (r.value === radios[name]) { r.checked = true; handleSurveyChange(r); }
       });
     });
+    if (quickOpen) {
+      var qc2 = $('#quickCard');
+      if (qc2) qc2.hidden = false;
+      if (quickMsgTxt) quickMsgShow(quickMsgTxt);
+    }
     if (focusId) { var f = document.getElementById(focusId); if (f) { try { f.focus(); } catch (e) {} } }
   }
 

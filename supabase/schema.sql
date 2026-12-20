@@ -744,7 +744,7 @@ begin
 end $$;
 
 -- افزودن سوال (فقط مدیر)
-create or replace function public.add_question(p_token text, p_text text, p_options jsonb, p_section text default 'survey', p_correct text default null)
+create or replace function public.add_question(p_token text, p_text text, p_options jsonb, p_section text default 'survey', p_correct text default null, p_correct_index int default null)
 returns text
 language plpgsql
 security definer
@@ -787,6 +787,13 @@ begin
 
   if v_count < 2 then
     raise exception 'need_two_options';
+  end if;
+
+  if p_correct_index is not null and p_correct_index >= 1 and p_correct_index <= v_count then
+    select id into v_correct from public.options where question_id = v_qid order by seq offset (p_correct_index - 1) limit 1;
+    if v_correct is not null then
+      update public.questions set correct_option_id = v_correct where id = v_qid;
+    end if;
   end if;
 
   if p_correct is not null and btrim(p_correct) <> '' then

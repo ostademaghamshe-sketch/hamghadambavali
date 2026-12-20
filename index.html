@@ -403,6 +403,9 @@
   .admin-q.drag-over { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold-light); }
   .admin-q + .admin-q { margin-top: 10px; }
   .drag-handle { cursor: grab; color: var(--ink-soft); padding: 2px 4px; flex: none; user-select: none; touch-action: none; }
+  .opt-row { transition: opacity .15s, transform .15s; }
+  .opt-row.dragging { opacity: .45; }
+  .opt-row.drag-over { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold-light); }
   .drag-handle:active { cursor: grabbing; }
   .admin-q-head { display: flex; align-items: flex-start; gap: 10px; }
   .num-badge {
@@ -717,13 +720,17 @@
   .scope-item.all { font-weight: 800; color: var(--gold-deep); border-bottom: 1px dashed var(--line); border-radius: 11px 11px 0 0; margin-bottom: 4px; }
   .scope-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .scope-empty { padding: 8px 10px; font-size: 12.5px; color: var(--muted); }
+  .rview-menu { padding: 6px 4px; background: var(--glass-strong); border: 1px solid var(--line); box-shadow: var(--shadow-sm); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-radius: 12px; }
+  .rview-item { display: block; width: 100%; text-align: right; padding: 6px 8px; border: 0; background: transparent; color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; border-radius: 8px; font-family: inherit; }
+  .rview-item:hover { color: var(--gold-deep); background: var(--gold-light); }
+  .rview-item.active { color: var(--gold-deep); font-weight: 800; }
 
   /* ---------- home typewriter ---------- */
   .home-type {
-    position: fixed; left: 16px; bottom: 16px; z-index: 22; max-width: min(300px, 70vw); min-height: 38px;
-    display: flex; align-items: center; padding: 7px 13px; border-radius: 14px;
+    position: relative; margin: 16px auto 0; z-index: 2; max-width: min(300px, 70vw); min-height: 38px;
+    display: flex; align-items: center; justify-content: center; padding: 7px 13px; border-radius: 14px;
     background: var(--glass); border: 1px solid var(--line); color: var(--gold-deep);
-    font-size: 12.5px; font-weight: 600; line-height: 1.8; text-align: right; box-shadow: var(--shadow-sm);
+    font-size: 12.5px; font-weight: 600; line-height: 1.8; text-align: center; box-shadow: var(--shadow-sm);
     backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); pointer-events: none;
   }
   .home-type-text { white-space: normal; }
@@ -740,7 +747,7 @@
   }
   @keyframes caretBlink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
   @media (max-width: 560px) {
-    .home-type { max-width: 62vw; left: 10px; bottom: 10px; padding: 6px 10px; font-size: 11.5px; }
+    .home-type { max-width: 62vw; padding: 6px 10px; font-size: 11.5px; }
   }
 
   /* ---------- animations ---------- */
@@ -955,8 +962,9 @@
           </button>
         </div>
 
+        <div class="home-type" id="homeType"><span class="home-type-text" id="homeTypeText"></span><span class="type-caret" aria-hidden="true"></span></div>
+
       </div>
-      <div class="home-type" id="homeType"><span class="home-type-text" id="homeTypeText"></span><span class="type-caret" aria-hidden="true"></span></div>
     </section>
 
     <!-- SURVEY -->
@@ -1069,7 +1077,7 @@
       <div class="nav-group">
         <button type="button" class="nav-item" data-nav-item="home" data-nav="home"><i class="ico-slot" data-ico="home"></i><span>صفحه اصلی</span></button>
         <button type="button" class="nav-item" data-nav-item="survey" data-nav="survey"><i class="ico-slot" data-ico="clipboard"></i><span class="nav-txt">نظرسنجی<span class="nav-dot" data-dot="survey" hidden></span></span></button>
-        <button type="button" class="nav-item" data-nav-item="exams" data-nav="exams"><i class="ico-slot" data-ico="clipboard"></i><span class="nav-txt">آزمون‌ها</span></button>
+        <button type="button" class="nav-item" data-nav-item="exams" data-nav="exams"><i class="ico-slot" data-ico="clipboard"></i><span class="nav-txt">آزمون‌ها<span class="nav-dot" data-dot="exams" hidden></span></span></button>
       </div>
       <div class="drawer-sep"></div>
       <div class="nav-group">
@@ -1227,7 +1235,7 @@
     questions: [], participants: 0, users: [], chats: [], theme: 'light', lite: false,
     settings: { optional: false, multi: false, multiAll: true, multiIds: [] }, myVotes: [], userVotes: []
   };
-     var ui = { qSettingsOpen: false, scopeOpen: false, manualScopeOpen: false };
+     var ui = { qSettingsOpen: false, scopeOpen: false, manualScopeOpen: false, resultsViewOpen: false, resultsView: 'overall' };
 
   function loadPrefs() {
     var raw = null;
@@ -1267,14 +1275,15 @@
 
   /* ---------- notification dots (per-user, per-browser "seen" state) ---------- */
   var SEEN_PREFIX = 'hamGhadam_seen_v1_';
-  var seen = { questions: [], chatsAt: 0, msgsAt: 0 };
+  var seen = { questions: [], examQuestions: [], chatsAt: 0, msgsAt: 0 };
   function loadSeen() {
-    seen = { questions: [], chatsAt: 0, msgsAt: 0 };
+    seen = { questions: [], examQuestions: [], chatsAt: 0, msgsAt: 0 };
     if (!currentUser) return;
     try {
       var raw = JSON.parse(localStorage.getItem(SEEN_PREFIX + currentUser.id));
       if (raw && typeof raw === 'object') {
         seen.questions = Array.isArray(raw.questions) ? raw.questions.map(String) : [];
+        seen.examQuestions = Array.isArray(raw.examQuestions) ? raw.examQuestions.map(String) : [];
         seen.chatsAt = Number(raw.chatsAt) || 0;
         seen.msgsAt = Number(raw.msgsAt) || 0;
       }
@@ -1298,15 +1307,19 @@
   function hasUnseen() {
     if (!currentUser) return { support: false, messages: false, survey: false };
     if (isAdmin()) return { support: false, messages: maxUserMsgAt() > seen.msgsAt, survey: false };
-    var hasNewQ = state.questions.some(function (q) { return seen.questions.indexOf(String(q.id)) === -1; });
-    return { support: maxAdminMsgAt() > seen.chatsAt, messages: false, survey: hasNewQ };
+    var hasNewSurveyQ = surveyQuestions().some(function (q) { return seen.questions.indexOf(String(q.id)) === -1; });
+    var hasNewExamQ = examQuestions().some(function (q) { return seen.examQuestions.indexOf(String(q.id)) === -1; });
+    return { support: maxAdminMsgAt() > seen.chatsAt, messages: false, survey: hasNewSurveyQ, exams: hasNewExamQ };
   }
   function markSeenForScreen(scr) {
     if (!currentUser) return;
     var changed = false;
     if (scr === 'survey' && !isAdmin()) {
-      var ids = state.questions.map(function (q) { return String(q.id); });
+      var ids = surveyQuestions().map(function (q) { return String(q.id); });
       if (ids.join(',') !== seen.questions.join(',')) { seen.questions = ids; changed = true; }
+    } else if (scr === 'exams' && !isAdmin()) {
+      var eids = examQuestions().map(function (q) { return String(q.id); });
+      if (eids.join(',') !== seen.examQuestions.join(',')) { seen.examQuestions = eids; changed = true; }
     } else if (scr === 'support' && !isAdmin()) {
       var a = maxAdminMsgAt();
       if (a > seen.chatsAt) { seen.chatsAt = a; changed = true; }
@@ -1864,7 +1877,7 @@
   }
   function screenOf(n) { return n.panel || n.view; }
   function renderKeyOf(scr) {
-    return scr + '|' + (scr === 'survey' ? nav.tab : '') + '|' + (scr === 'chat' ? (nav.peer || '') : '');
+    return scr + '|' + ((scr === 'survey' || scr === 'exams') ? nav.tab : '') + '|' + (scr === 'chat' ? (nav.peer || '') : '');
   }
   function snapshot() { return { view: nav.view, tab: nav.tab, panel: nav.panel, peer: nav.peer, drawer: nav.drawer }; }
   var nav = normalizeNav(null);
@@ -2003,6 +2016,26 @@
     }
   }
 
+  /* ---------- exams screen ---------- */
+  function renderExamsScreen() {
+    var tabs = $('#examsTabs'), body = $('#examsBody'), sub = $('#examsSub');
+    if (!tabs || !body) return;
+    if (isAdmin()) {
+      tabs.hidden = false;
+      if (sub) sub.textContent = 'سوال‌های آزمون را وارد کنید یا نتایج را ببینید.';
+      tabs.innerHTML =
+        '<button type="button" class="seg-tab' + (nav.tab === 'results' ? ' active' : '') + '" data-action="set-tab" data-tab="results">' + icon('chart') + ' نتایج</button>' +
+        '<button type="button" class="seg-tab' + (nav.tab === 'input' ? ' active' : '') + '" data-action="set-tab" data-tab="input">' + icon('plus') + ' وارد کردن سوالات</button>';
+      if (nav.tab === 'results') renderExamResultsInto(body);
+      else renderExamAdminInto(body);
+    } else {
+      tabs.hidden = true;
+      tabs.innerHTML = '';
+      if (sub) sub.textContent = 'به سوال‌های آزمون پاسخ دهید و نتیجه خود را ببینید.';
+      renderExamUserInto(body);
+    }
+  }
+
   /* ---------- admin: form + list ---------- */
   function addOptionRow() {
     var list = $('#optionList');
@@ -2050,6 +2083,7 @@
     return html;
   }
   function refreshList() { var w = $('#adminListWrap'); if (w) w.innerHTML = adminListHTML(); }
+  function refreshExamList() { var w = $('#examListWrap'); if (w) w.innerHTML = examAdminListHTML(); }
 
   /* ---------- admin: survey settings ---------- */
   function qsetRow(key, ic, title, desc, on) {
@@ -2357,7 +2391,104 @@
     });
   }
 
+  /* ---------- exam quick entry ---------- */
+  function examQuickMsgShow(msg) {
+    var el = $('#examQuickMsg');
+    if (el) { el.textContent = msg || ''; el.classList.toggle('show', !!msg); }
+  }
+  function parseExamQuickQuestions(raw) {
+    var lines = String(raw || '').replace(/\r\n?/g, '\n').split('\n');
+    var items = [], cur = null;
+    for (var i = 0; i < lines.length; i++) {
+      var s = lines[i].replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+      if (!s) continue;
+      var isPct = s.charAt(0) === '%' && s.charAt(s.length - 1) === '%';
+      var core = s;
+      if (isPct) core = s.slice(1, -1).trim();
+      var startsStar = core.charAt(0) === '*', endsStar = core.charAt(core.length - 1) === '*';
+      var startsDash = core.charAt(0) === '-', endsDash = core.charAt(core.length - 1) === '-';
+      if (startsStar || endsStar) {
+        var q = core;
+        if (startsStar) q = q.slice(1);
+        if (q.charAt(q.length - 1) === '*') q = q.slice(0, -1);
+        q = q.trim();
+        if (!q) return { items: [], error: 'خط ' + faNum(i + 1) + ': متن سوال خالی است.' };
+        cur = { text: q, options: [], correct: null };
+        items.push(cur);
+      } else if (startsDash || endsDash) {
+        var o = core;
+        if (startsDash) o = o.slice(1);
+        if (o.charAt(o.length - 1) === '-') o = o.slice(0, -1);
+        o = o.trim();
+        if (!cur) return { items: [], error: 'خط ' + faNum(i + 1) + ': قبل از گزینه باید سوال را با *...* بنویسید.' };
+        if (o) {
+          cur.options.push(o);
+          if (isPct) cur.correct = cur.options.length;
+        }
+      } else {
+        return { items: [], error: 'خط ' + faNum(i + 1) + ': قالب این خط درست نیست.' };
+      }
+    }
+    if (!items.length) return { items: [], error: 'هنوز متنی وارد نکرده‌اید.' };
+    for (var j = 0; j < items.length; j++) {
+      if (items[j].options.length < 2) return { items: [], error: 'سوال ' + faNum(j + 1) + ' باید حداقل دو گزینه داشته باشد.' };
+    }
+    return { items: items, error: '' };
+  }
+  function handleExamQuickSubmit() {
+    var ta = $('#examQuickText');
+    if (!ta) return;
+    var parsed = parseExamQuickQuestions(ta.value);
+    if (parsed.error) { examQuickMsgShow(parsed.error); try { ta.focus(); } catch (e) {} return; }
+    examQuickMsgShow('');
+    var items = parsed.items;
+    runTask(function () {
+      var chain = Promise.resolve();
+      items.forEach(function (it) {
+        chain = chain.then(function () {
+          return rpc('add_question', { p_token: token, p_text: it.text, p_options: it.options, p_section: 'exam', p_correct_index: it.correct });
+        });
+      });
+      return chain.then(function () { return pull(); });
+    }, function () {
+      refresh();
+      toast(items.length === 1 ? 'سوال آزمون با موفقیت اضافه شد.' : faNum(items.length) + ' سوال آزمون با موفقیت اضافه شد.');
+    }, function (err) {
+      var msg = errText(err, 'ثبت سوال‌ها انجام نشد. دوباره تلاش کنید.');
+      examQuickMsgShow(msg);
+      pull().then(function () {
+        if (!currentUser) return;
+        refreshKeepDrafts();
+        examQuickMsgShow(msg);
+      });
+    });
+  }
+
   /* ---------- results ---------- */
+  function resultsViewLabelText() {
+    return ui.resultsView === 'peruser' ? 'نتایج هر فرد' : 'نتایج کلی';
+  }
+  function resultsViewBoxHTML() {
+    var open = ui.resultsViewOpen;
+    var items =
+      '<button type="button" class="rview-item' + (ui.resultsView === 'overall' ? ' active' : '') + '" data-action="set-results-view" data-rview="overall">نتایج کلی</button>' +
+      '<button type="button" class="rview-item' + (ui.resultsView === 'peruser' ? ' active' : '') + '" data-action="set-results-view" data-rview="peruser">نتایج هر فرد</button>';
+    return '<div class="scope-box' + (open ? ' open' : '') + '" id="resultsViewBox">' +
+      '<button type="button" class="scope-btn" data-action="toggle-results-view" aria-expanded="' + (open ? 'true' : 'false') + '"><span id="resultsViewLabel">' + resultsViewLabelText() + '</span>' + icon('chevronLeft') + '</button>' +
+      '<div class="scope-menu rview-menu" id="resultsViewMenu"' + (open ? '' : ' hidden') + '>' + items + '</div>' +
+    '</div>';
+  }
+  function openResultsViewMenu(open) {
+    ui.resultsViewOpen = !!open;
+    var box = $('#resultsViewBox'), menu = $('#resultsViewMenu');
+    var btn = box ? box.querySelector('.scope-btn') : null;
+    if (box) box.classList.toggle('open', ui.resultsViewOpen);
+    if (menu) menu.hidden = !ui.resultsViewOpen;
+    if (btn) btn.setAttribute('aria-expanded', ui.resultsViewOpen ? 'true' : 'false');
+    var lab = $('#resultsViewLabel');
+    if (lab) lab.textContent = resultsViewLabelText();
+  }
+
   function renderResultsInto(wrap) {
     var qs = surveyQuestions();
     if (!qs.length) {
@@ -2366,70 +2497,71 @@
         '<button type="button" class="btn btn-gold" data-action="set-tab" data-tab="input">' + icon('plus') + ' وارد کردن سوالات</button>');
       return;
     }
-    var html =
-      '<div class="results-toolbar"><button type="button" class="btn btn-soft btn-sm" data-action="print-results">' + icon('printer') + ' چاپ PDF</button></div>' +
-      '<div class="stat-grid" style="margin-top:0;margin-bottom:20px">' +
-        '<div class="stat"><span class="stat-icon">' + icon('clipboard') + '</span><div><b>' + faNum(qs.length) + '</b><span>سوال</span></div></div>' +
-        '<div class="stat"><span class="stat-icon">' + icon('users') + '</span><div><b>' + faNum(state.participants) + '</b><span>شرکت‌کننده</span></div></div>' +
-        '<div class="stat"><span class="stat-icon">' + icon('vote') + '</span><div><b>' + faNum(totalVotesAll()) + '</b><span>رأی ثبت‌شده</span></div></div>' +
-      '</div>';
-
-    qs.forEach(function (q, qi) {
-      var total = q.options.reduce(function (a, o) { return a + (Number(o.votes) || 0); }, 0);
-      var max = q.options.reduce(function (m, o) { return Math.max(m, Number(o.votes) || 0); }, 0);
-      var rows = q.options.map(function (o) {
-        var votes = Number(o.votes) || 0;
-        var pct = total ? Math.round((votes / total) * 100) : 0;
-        var isTop = total > 0 && votes === max;
-        return '<div class="res-row' + (isTop ? ' top' : '') + '">' +
-          '<div class="res-line">' +
-            '<span class="res-name">' + (isTop ? icon('starFill') : '') + '<span>' + esc(o.text) + '</span></span>' +
-            '<span class="res-stats"><b>' + faNum(pct) + '٪</b><span>' + faNum(votes) + ' نفر</span></span>' +
-          '</div>' +
-          '<div class="bar"><i data-w="' + pct + '"></i></div>' +
-        '</div>';
-      }).join('');
-      html += '<article class="card res-card">' +
-        '<div class="res-head">' +
-          '<span class="num-badge">' + faNum(qi + 1) + '</span>' +
-          '<h3 class="res-title">' + esc(q.text) + '</h3>' +
-          '<span class="votes-pill">' + icon('users') + faNum(total) + ' رأی</span>' +
-        '</div>' +
-        (total ? rows : '<div class="res-empty">هنوز پاسخی برای این سوال ثبت نشده است.</div>') +
-      '</article>';
-    });
-    html += '<div class="results-actions"><button type="button" class="btn btn-gold" data-action="print-results">' + icon('printer') + ' چاپ نتیجه کلی (PDF)</button></div>';
-
-    /* per-user results */
     var uv = (isAdmin() && Array.isArray(state.userVotes)) ? state.userVotes : [];
-    html += '<section class="card" style="margin-top:18px"><h3 class="res-section-title">' + icon('users') + ' نتیجه هر فرد</h3>';
-    if (!uv.length) {
-      html += '<div class="empty small">هنوز کسی پاسخی ثبت نکرده است.</div>';
-    } else {
-      html += '<div class="results-toolbar"><button type="button" class="btn btn-soft btn-sm" data-action="print-user-results">' + icon('printer') + ' چاپ PDF</button></div>';
-      html += uv.map(function (uvr) {
-        var u = userById(uvr.userId);
-        var name = u ? u.name : 'کاربر';
-        var answers = Array.isArray(uvr.answers) ? uvr.answers : [];
-        var detail = answers.map(function (a) {
-          var q = state.questions.filter(function (x) { return String(x.id) === String(a.q); })[0];
-          var opt = q && a.o ? q.options.filter(function (o) { return String(o.id) === String(a.o); })[0] : null;
-          var line = '<div class="per-user-line"><span class="per-user-q">' + esc(q ? q.text : '—') + '</span><span class="per-user-a">' + esc(opt ? opt.text : (a.o ? '—' : '')) + '</span></div>';
-          if (a.t) line += '<div class="per-user-line"><span class="per-user-q">پاسخ متنی</span><span class="per-user-a">' + esc(a.t) + '</span></div>';
-          return line;
-        }).join('');
-        return '<div class="per-user-row" data-userid="' + uvr.userId + '">' +
-          '<button type="button" class="per-user-head" data-action="toggle-user-result" data-userid="' + uvr.userId + '">' +
-            '<span class="avatar">' + esc(initialOf(name)) + '</span>' +
-            '<span class="per-user-name">' + esc(name) + '</span>' +
-            '<span class="votes-pill">' + icon('clipboard') + faNum(answers.length) + ' پاسخ</span>' +
-            icon('chevronLeft') +
-          '</button>' +
-          '<div class="per-user-detail" id="userResult_' + uvr.userId + '" hidden>' + detail + '</div>' +
+    var view = ui.resultsView;
+    var toolbar = '<div class="results-toolbar">' + resultsViewBoxHTML() + '</div>';
+    var html = toolbar;
+
+    if (view === 'overall') {
+      html +=
+        '<div class="stat-grid" style="margin-top:0;margin-bottom:20px">' +
+          '<div class="stat"><span class="stat-icon">' + icon('clipboard') + '</span><div><b>' + faNum(qs.length) + '</b><span>سوال</span></div></div>' +
+          '<div class="stat"><span class="stat-icon">' + icon('users') + '</span><div><b>' + faNum(state.participants) + '</b><span>شرکت‌کننده</span></div></div>' +
+          '<div class="stat"><span class="stat-icon">' + icon('vote') + '</span><div><b>' + faNum(totalVotesAll()) + '</b><span>رأی ثبت‌شده</span></div></div>' +
         '</div>';
-      }).join('');
+      qs.forEach(function (q, qi) {
+        var total = q.options.reduce(function (a, o) { return a + (Number(o.votes) || 0); }, 0);
+        var max = q.options.reduce(function (m, o) { return Math.max(m, Number(o.votes) || 0); }, 0);
+        var rows = q.options.map(function (o) {
+          var votes = Number(o.votes) || 0;
+          var pct = total ? Math.round((votes / total) * 100) : 0;
+          var isTop = total > 0 && votes === max;
+          return '<div class="res-row' + (isTop ? ' top' : '') + '">' +
+            '<div class="res-line">' +
+              '<span class="res-name">' + (isTop ? icon('starFill') : '') + '<span>' + esc(o.text) + '</span></span>' +
+              '<span class="res-stats"><b>' + faNum(pct) + '٪</b><span>' + faNum(votes) + ' نفر</span></span>' +
+            '</div>' +
+            '<div class="bar"><i data-w="' + pct + '"></i></div>' +
+          '</div>';
+        }).join('');
+        html += '<article class="card res-card">' +
+          '<div class="res-head">' +
+            '<span class="num-badge">' + faNum(qi + 1) + '</span>' +
+            '<h3 class="res-title">' + esc(q.text) + '</h3>' +
+            '<span class="votes-pill">' + icon('users') + faNum(total) + ' رأی</span>' +
+          '</div>' +
+          (total ? rows : '<div class="res-empty">هنوز پاسخی برای این سوال ثبت نشده است.</div>') +
+        '</article>';
+      });
+      html += '<div class="results-actions"><button type="button" class="btn btn-gold" data-action="print-results">' + icon('printer') + ' چاپ نتیجه کلی (PDF)</button></div>';
+    } else {
+      if (!uv.length) {
+        html += '<div class="empty small">هنوز کسی پاسخی ثبت نکرده است.</div>';
+      } else {
+        html += '<div class="results-toolbar" style="margin-top:0"><button type="button" class="btn btn-soft btn-sm" data-action="print-user-results">' + icon('printer') + ' چاپ PDF</button></div>';
+        html += uv.map(function (uvr) {
+          var u = userById(uvr.userId);
+          var name = u ? u.name : 'کاربر';
+          var answers = Array.isArray(uvr.answers) ? uvr.answers : [];
+          var detail = answers.map(function (a) {
+            var q = state.questions.filter(function (x) { return String(x.id) === String(a.q); })[0];
+            var opt = q && a.o ? q.options.filter(function (o) { return String(o.id) === String(a.o); })[0] : null;
+            var line = '<div class="per-user-line"><span class="per-user-q">' + esc(q ? q.text : '—') + '</span><span class="per-user-a">' + esc(opt ? opt.text : (a.o ? '—' : '')) + '</span></div>';
+            if (a.t) line += '<div class="per-user-line"><span class="per-user-q">پاسخ متنی</span><span class="per-user-a">' + esc(a.t) + '</span></div>';
+            return line;
+          }).join('');
+          return '<div class="per-user-row" data-userid="' + uvr.userId + '">' +
+            '<button type="button" class="per-user-head" data-action="toggle-user-result" data-userid="' + uvr.userId + '">' +
+              '<span class="avatar">' + esc(initialOf(name)) + '</span>' +
+              '<span class="per-user-name">' + esc(name) + '</span>' +
+              '<span class="votes-pill">' + icon('clipboard') + faNum(answers.length) + ' پاسخ</span>' +
+              icon('chevronLeft') +
+            '</button>' +
+            '<div class="per-user-detail" id="userResult_' + uvr.userId + '" hidden>' + detail + '</div>' +
+          '</div>';
+        }).join('');
+      }
     }
-    html += '</section>';
     wrap.innerHTML = html;
     setTimeout(function () {
       $$('.bar > i', wrap).forEach(function (el) { el.style.width = (el.dataset.w || 0) + '%'; });
@@ -2809,8 +2941,9 @@
           ' <button type="button" class="icon-btn" data-action="set-correct" data-qid="' + q.id + '" data-oid="' + o.id + '" title="گزینه صحیح" aria-label="گزینه صحیح">' + (isCorrect ? icon('starFill') : icon('star')) + '</button>' +
           '</span>';
       }).join('');
-      return '<div class="admin-q" data-qid="' + q.id + '">' +
+      return '<div class="admin-q" draggable="true" data-qid="' + q.id + '">' +
         '<div class="admin-q-head">' +
+          '<span class="drag-handle" title="جابه‌جایی سوال" aria-label="جابه‌جایی سوال">' + icon('list') + '</span>' +
           '<span class="num-badge">' + faNum(i + 1) + '</span>' +
           '<p class="admin-q-text">' + esc(q.text) + '</p>' +
           '<button type="button" class="icon-btn danger" data-action="del-exam-q" data-id="' + q.id + '" title="حذف سوال" aria-label="حذف سوال">' + icon('trash') + '</button>' +
@@ -2828,12 +2961,24 @@
         '<label class="label" for="examQText">متن سوال</label>' +
         '<input type="text" id="examQText" class="input" placeholder="مثلاً: پایتخت ایران کدام است؟" maxlength="300" autocomplete="off">' +
         '<div class="label-row">' +
-          '<span class="label">گزینه‌ها</span>' +
+          '<span class="label">گزینه‌ها (گزینه صحیح را با دایره کنار آن مشخص کنید)</span>' +
           '<button type="button" class="btn btn-soft btn-sm" data-action="add-exam-opt">' + icon('plus') + ' افزودن گزینه</button>' +
         '</div>' +
         '<div id="examOptionList" class="opt-rows"></div>' +
         '<p id="examAdminMsg" class="form-error"></p>' +
-        '<div class="form-actions"><button type="button" class="btn btn-gold" data-action="add-exam-q">' + icon('plus') + ' ثبت سوال</button></div>' +
+        '<div class="form-actions">' +
+          '<button type="button" class="btn btn-gold" data-action="add-exam-q">' + icon('plus') + ' ثبت سوال</button>' +
+          '<button type="button" class="btn btn-soft" data-action="toggle-exam-quick">' + icon('sparkle') + ' وارد کردن سریع</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card form-card quick-card" id="examQuickCard" hidden>' +
+        '<div class="quick-head"><h3>' + icon('sparkle') + ' وارد کردن سریع سوال‌های آزمون</h3></div>' +
+        '<p class="quick-help">چند سوال آزمون را با گزینه‌هایشان یک‌جا بنویسید؛ سایت خودش آن‌ها را جدا می‌کند. برای مشخص کردن گزینه صحیح، آن گزینه را بین <b>%-...-%</b> بنویسید. قالب هر سوال:</p>' +
+        '<pre class="quick-sample">*متن سوال*\n-گزینه ۱-\n%-گزینه صحیح-%\n-گزینه ۳-</pre>' +
+        '<p class="quick-help">سوال را بین دو <b>*</b> و هر گزینه را در خط بعدی بین دو <b>-</b> بنویسید. حداقل دو گزینه لازم است.</p>' +
+        '<textarea id="examQuickText" class="input quick-input" rows="7" placeholder="*پایتخت ایران کدام است؟*\n-تبریز-\n%-تهران-%\n-شیراز-" autocomplete="off"></textarea>' +
+        '<p id="examQuickMsg" class="form-error"></p>' +
+        '<div class="form-actions"><button type="button" class="btn btn-gold" data-action="exam-quick-submit">' + icon('check') + ' ثبت همه سوال‌ها</button></div>' +
       '</div>' +
       '<div class="card list-card"><div id="examListWrap">' + examAdminListHTML() + '</div></div>';
     addExamOptionRow();
@@ -2846,21 +2991,42 @@
     row.className = 'opt-row';
     row.innerHTML =
       '<span class="opt-index"></span>' +
+      '<input type="radio" name="examCorrect" class="exam-correct-radio" title="گزینه صحیح" aria-label="گزینه صحیح">' +
       '<input type="text" class="input opt-input" placeholder="متن گزینه" maxlength="200" autocomplete="off">' +
       '<button type="button" class="icon-btn danger" data-action="remove-opt" title="حذف گزینه" aria-label="حذف گزینه">' + icon('trash') + '</button>';
     list.appendChild(row);
-    renumberOptions();
+    renumberExamOptions();
     return row;
+  }
+  function renumberExamOptions() {
+    $$('#examOptionList .opt-row').forEach(function (row, i) {
+      var idx = row.querySelector('.opt-index');
+      var inp = row.querySelector('.opt-input');
+      var radio = row.querySelector('.exam-correct-radio');
+      if (idx) idx.textContent = faNum(i + 1);
+      if (inp) inp.placeholder = 'گزینه ' + faNum(i + 1);
+      if (radio) radio.value = String(i + 1);
+    });
   }
   function handleAddExamQuestion() {
     var qText = $('#examQText'), list = $('#examOptionList');
     if (!qText || !list) return;
     var text = qText.value.trim();
-    var opts = $$('.opt-input', list).map(function (i) { return i.value.trim(); }).filter(function (v) { return v.length > 0; });
+    var rows = $$('.opt-row', list);
+    var opts = [], correctIndex = null;
+    rows.forEach(function (row, i) {
+      var inp = row.querySelector('.opt-input');
+      var v = inp ? inp.value.trim() : '';
+      if (v) {
+        opts.push(v);
+        var radio = row.querySelector('.exam-correct-radio');
+        if (radio && radio.checked) correctIndex = opts.length;
+      }
+    });
     if (!text) { var m = $('#examAdminMsg'); if (m) { m.textContent = 'لطفاً متن سوال را بنویسید.'; m.classList.add('show'); } return; }
     if (opts.length < 2) { var m2 = $('#examAdminMsg'); if (m2) { m2.textContent = 'حداقل دو گزینه لازم است.'; m2.classList.add('show'); } return; }
     runTask(function () {
-      return rpc('add_question', { p_token: token, p_text: text, p_options: opts, p_section: 'exam' }).then(function () { return pull(); });
+      return rpc('add_question', { p_token: token, p_text: text, p_options: opts, p_section: 'exam', p_correct_index: correctIndex }).then(function () { return pull(); });
     }, function () {
       refresh();
       toast('سوال آزمون با موفقیت اضافه شد.');
@@ -2969,6 +3135,7 @@
     var rows = uv.map(function (uvr) {
       var u = userById(uvr.userId);
       var name = u ? u.name : 'کاربر';
+      var phone = u ? u.phone : '';
       var answers = Array.isArray(uvr.answers) ? uvr.answers : [];
       var correct = 0;
       answers.forEach(function (a) {
@@ -2976,7 +3143,9 @@
         if (q && q.correctOptionId && String(a.o) === String(q.correctOptionId)) correct++;
       });
       var pct = qs.length ? Math.round((correct / qs.length) * 100) : 0;
-      return '<div class="pu-row"><span class="pu-q">' + esc(name) + '</span><span class="pu-a">' + faNum(correct) + '/' + faNum(qs.length) + ' · ' + faNum(pct) + '٪</span></div>';
+      return '<section class="pu-card">' +
+        '<div class="pu-head"><span class="pu-avatar">' + esc(initialOf(name)) + '</span><div><b>' + esc(name) + '</b><small>' + (phone ? faDigits(phone) : '') + '</small></div><span class="pu-count">' + faNum(correct) + '/' + faNum(qs.length) + ' · ' + faNum(pct) + '٪</span></div>' +
+      '</section>';
     }).join('');
     var body =
       '<header class="rpt-head">' +
@@ -2985,9 +3154,31 @@
       '</header>' +
       '<div class="rpt-meta"><span>تاریخ گزارش: ' + esc(dateStr) + '</span><span>تهیه‌شده توسط مدیر سایت</span></div>' +
       '<div class="rpt-sum"><div class="rpt-stat"><b>' + faNum(uv.length) + '</b><span>شرکت‌کننده</span></div><div class="rpt-stat"><b>' + faNum(qs.length) + '</b><span>سوال</span></div></div>' +
-      '<main>' + (rows || '<p>شرکت‌کننده‌ای نیست.</p>') + '</main>' +
+      '<main>' + (rows || '<p class="pu-empty">شرکت‌کننده‌ای نیست.</p>') + '</main>' +
       '<footer class="rpt-foot">هم قدم با ولی · آزمون</footer>';
-    var css = '@page { size: A4; margin: 13mm 11mm 14mm; }\n* { box-sizing: border-box; }\nbody { font-family: Tahoma, sans-serif; direction: rtl; }';
+    var css = [
+      '@page { size: A4; margin: 13mm 11mm 14mm; }',
+      '* { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }',
+      'html, body { margin: 0; padding: 0; }',
+      "body { font-family: 'Abar', Tahoma, sans-serif; color: #3b3222; background: #fff; direction: rtl; font-size: 12.5px; line-height: 1.9; }",
+      '.rpt-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 12px; border-bottom: 3px solid #c49a2c; }',
+      '.rpt-logo { height: 68px; width: auto; }',
+      '.rpt-titles h1 { margin: 0; font-size: 22px; font-weight: 900; color: #8f6a12; }',
+      '.rpt-titles p { margin: 0; font-size: 13px; color: #8b7e66; }',
+      '.rpt-meta { display: flex; justify-content: space-between; gap: 10px; font-size: 11.5px; color: #8b7e66; margin: 8px 2px 14px; }',
+      '.rpt-sum { display: flex; gap: 10px; margin-bottom: 16px; }',
+      '.rpt-stat { flex: 1; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid rgba(196,154,44,.35); border-radius: 14px; background: #fdf6e3; }',
+      '.rpt-stat b { font-size: 20px; font-weight: 800; color: #8f6a12; }',
+      '.rpt-stat span { font-size: 12px; color: #8b7e66; }',
+      '.pu-card { border: 1px solid rgba(196,154,44,.35); border-radius: 16px; padding: 12px 16px; margin-bottom: 12px; background: #fffdf8; break-inside: avoid; page-break-inside: avoid; }',
+      '.pu-head { display: flex; align-items: center; gap: 10px; }',
+      '.pu-avatar { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg,#f2d987,#c49a2c); color: #33240a; font-weight: 800; display: flex; align-items: center; justify-content: center; }',
+      '.pu-head b { font-size: 15px; font-weight: 800; }',
+      '.pu-head small { display: block; font-size: 11.5px; color: #8b7e66; }',
+      '.pu-count { margin-right: auto; background: #f8ecc9; color: #8f6a12; border-radius: 999px; padding: 1px 10px; font-size: 11px; font-weight: 700; white-space: nowrap; }',
+      '.pu-empty { margin: 0; font-size: 12px; color: #8b7e66; text-align: center; padding: 8px; }',
+      '.rpt-foot { margin-top: 14px; padding-top: 8px; border-top: 1px solid rgba(196,154,44,.35); text-align: center; font-size: 11px; color: #8b7e66; }'
+    ].join('\n');
     var old = document.getElementById('printFrame');
     if (old && old.parentNode) old.parentNode.removeChild(old);
     var fr = document.createElement('iframe');
@@ -3000,7 +3191,10 @@
     doc.write('<!DOCTYPE html><html dir="rtl" lang="fa"><head><meta charset="utf-8"><title>گزارش آزمون</title><style>' + ff + '\n' + css + '</style></head><body>' + body + '</body></html>');
     doc.close();
     function fire() { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { toast('چاپ انجام نشد.'); } }
-    setTimeout(fire, 400);
+    try {
+      if (doc.fonts && doc.fonts.ready && doc.fonts.ready.then) doc.fonts.ready.then(function () { setTimeout(fire, 80); });
+      else setTimeout(fire, 400);
+    } catch (e) { setTimeout(fire, 400); }
   }
 
   /* ---------- account (user) ---------- */
@@ -3340,21 +3534,31 @@
     if (!row || row.dataset.qid === dragSrcId) return;
     e.preventDefault();
     row.classList.remove('drag-over');
-    var srcIdx = -1, dstIdx = -1;
-    state.questions.forEach(function (q, i) { if (String(q.id) === String(dragSrcId)) srcIdx = i; if (String(q.id) === String(row.dataset.qid)) dstIdx = i; });
-    if (srcIdx < 0 || dstIdx < 0) { dragSrcId = null; return; }
-    var moved = state.questions.splice(srcIdx, 1)[0];
-    state.questions.splice(dstIdx, 0, moved);
-    refreshList();
-    var ids = state.questions.map(function (q) { return q.id; });
+    var srcQ = state.questions.filter(function (q) { return String(q.id) === String(dragSrcId); })[0];
+    var dstQ = state.questions.filter(function (q) { return String(q.id) === String(row.dataset.qid); })[0];
+    if (!srcQ || !dstQ) { dragSrcId = null; return; }
+    var srcExam = srcQ.section === 'exam';
+    if (srcExam !== (dstQ.section === 'exam')) { dragSrcId = null; return; }
+    var surv = state.questions.filter(function (q) { return q.section !== 'exam'; });
+    var exams = state.questions.filter(function (q) { return q.section === 'exam'; });
+    var list = srcExam ? exams : surv;
+    var sIdx = -1, dIdx = -1;
+    list.forEach(function (q, i) { if (String(q.id) === String(dragSrcId)) sIdx = i; if (String(q.id) === String(row.dataset.qid)) dIdx = i; });
+    if (sIdx < 0 || dIdx < 0) { dragSrcId = null; return; }
+    var moved = list.splice(sIdx, 1)[0];
+    list.splice(dIdx, 0, moved);
+    if (srcExam) exams = list; else surv = list;
+    state.questions = surv.concat(exams);
+    if (srcExam) refreshExamList(); else refreshList();
+    var ids = list.map(function (q) { return q.id; });
     runTask(function () {
       return rpc('reorder_questions', { p_token: token, p_ids: ids }).then(function () { return pull(); });
     }, function () {
-      refresh();
+      refreshList(); refreshExamList();
       toast('ترتیب سوال‌ها ذخیره شد.');
     }, function (err) {
       toast(errText(err, 'ذخیره ترتیب انجام نشد. دوباره تلاش کنید.'));
-      pull().then(function () { if (currentUser) refreshKeepDrafts(); });
+      pull().then(function () { if (currentUser) refresh(); });
     });
     dragSrcId = null;
   });
@@ -3362,6 +3566,7 @@
     $$('.admin-q').forEach(function (r) { r.classList.remove('dragging', 'drag-over'); });
     dragSrcId = null;
   });
+
 
   /* ---------- events: click ---------- */
   document.addEventListener('click', function (e) {
@@ -3411,6 +3616,7 @@
       return;
     }
     if (ui.scopeOpen && !t.closest('#scopeBox') && !t.closest('[data-qset]')) openScopeMenu(false);
+    if (ui.resultsViewOpen && !t.closest('#resultsViewBox')) openResultsViewMenu(false);
     var a = t.closest('[data-action]');
     if (!a) return;
     var act = a.dataset.action;
@@ -3447,6 +3653,17 @@
       case 'toggle-manual-scope':
         openManualScopeMenu(!ui.manualScopeOpen);
         break;
+      case 'toggle-results-view':
+        openResultsViewMenu(!ui.resultsViewOpen);
+        break;
+      case 'set-results-view': {
+        ui.resultsView = a.dataset.rview === 'peruser' ? 'peruser' : 'overall';
+        ui.resultsViewOpen = false;
+        openResultsViewMenu(false);
+        var body = $('#surveyBody');
+        if (body) renderResultsInto(body);
+        break;
+      }
       case 'add-opt': {
         hideAdminMsg();
         var row = addOptionRow();
@@ -3505,13 +3722,24 @@
         break;
       }
       case 'quick-submit': handleQuickSubmit(); break;
+      case 'toggle-exam-quick': {
+        var eqc = $('#examQuickCard');
+        if (!eqc) break;
+        eqc.hidden = !eqc.hidden;
+        if (!eqc.hidden) {
+          try { eqc.scrollIntoView({ behavior: state.lite ? 'auto' : 'smooth', block: 'nearest' }); } catch (err) {}
+          var eqt = $('#examQuickText'); if (eqt) { try { eqt.focus(); } catch (err) {} }
+        }
+        break;
+      }
+      case 'exam-quick-submit': handleExamQuickSubmit(); break;
       case 'remove-opt': {
-        var list = $('#optionList');
+        var list = a.closest('.opt-rows') || $('#optionList');
         if (!list) break;
         if ($$('.opt-row', list).length <= 2) { toast('حداقل دو گزینه لازم است.'); break; }
         var r = a.closest('.opt-row');
         if (r) r.remove();
-        renumberOptions();
+        if (list.id === 'examOptionList') renumberExamOptions(); else renumberOptions();
         hideAdminMsg();
         break;
       }

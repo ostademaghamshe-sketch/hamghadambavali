@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>هم قدم با ولی | نظرسنجی</title>
 <meta name="description" content="هم قدم با ولی؛ سامانه نظرسنجی آنلاین. ثبت‌نام با شماره موبایل، شرکت در نظرسنجی‌ها و ثبت نظر.">
-<link rel="icon" type="image/jpeg" href="logo2.jpg">
+<link rel="icon" type="image/jpeg" href="logo2.jpg?v=2"><link rel="shortcut icon" type="image/jpeg" href="logo2.jpg?v=2"><link rel="apple-touch-icon" href="logo2.jpg?v=2">
 <style>
   @font-face {
     font-family: 'Abar';
@@ -398,8 +398,12 @@
     padding: 0 9px; border-radius: 999px; font-size: 12.5px; font-weight: 700;
     background: var(--gold-light); color: var(--gold-deep); white-space: nowrap;
   }
-  .admin-q { border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; background: var(--surface-2); }
+  .admin-q { border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; background: var(--surface-2); transition: opacity .15s, transform .15s, border-color .15s; }
+  .admin-q.dragging { opacity: .45; }
+  .admin-q.drag-over { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold-light); }
   .admin-q + .admin-q { margin-top: 10px; }
+  .drag-handle { cursor: grab; color: var(--ink-soft); padding: 2px 4px; flex: none; user-select: none; touch-action: none; }
+  .drag-handle:active { cursor: grabbing; }
   .admin-q-head { display: flex; align-items: flex-start; gap: 10px; }
   .num-badge {
     width: 30px; height: 30px; flex: none; border-radius: 10px; font-size: 13px; font-weight: 800;
@@ -413,6 +417,13 @@
     background: var(--glass); border: 1px solid var(--line); border-radius: 999px; padding: 3px 12px;
   }
   .chip b { color: var(--gold-deep); font-size: 12px; font-weight: 700; }
+  .per-user-row { border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; background: var(--surface-2); overflow: hidden; }
+  .per-user-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; background: none; border: none; cursor: pointer; font-family: inherit; color: var(--ink); }
+  .per-user-name { flex: 1; font-weight: 700; text-align: right; }
+  .per-user-detail { padding: 8px 12px 12px; border-top: 1px solid var(--line); }
+  .per-user-line { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: 13px; }
+  .per-user-q { flex: 1; color: var(--ink-soft); }
+  .per-user-a { font-weight: 700; color: var(--gold-deep); white-space: nowrap; }
 
   /* ---------- survey tabs ---------- */
   .seg-tabs {
@@ -934,6 +945,14 @@
             </span>
             <i class="ico-slot home-option-go" data-ico="chevronLeft"></i>
           </button>
+          <button type="button" class="home-option" data-goto="exams">
+            <span class="home-option-icon"><i class="ico-slot" data-ico="clipboard"></i></span>
+            <span class="home-option-text">
+              <b>آزمون‌ها</b>
+              <small>شرکت در آزمون و مشاهده نتیجه</small>
+            </span>
+            <i class="ico-slot home-option-go" data-ico="chevronLeft"></i>
+          </button>
         </div>
 
       </div>
@@ -949,6 +968,18 @@
         </div>
         <div class="seg-tabs" id="surveyTabs" hidden></div>
         <div id="surveyBody"></div>
+      </div>
+    </section>
+
+    <!-- EXAMS -->
+    <section class="view" id="screen-exams">
+      <div class="container">
+        <div class="view-head">
+          <h2><i class="ico-slot" data-ico="clipboard"></i> آزمون‌ها</h2>
+          <p id="examsSub"></p>
+        </div>
+        <div class="seg-tabs" id="examsTabs" hidden></div>
+        <div id="examsBody"></div>
       </div>
     </section>
 
@@ -1038,6 +1069,7 @@
       <div class="nav-group">
         <button type="button" class="nav-item" data-nav-item="home" data-nav="home"><i class="ico-slot" data-ico="home"></i><span>صفحه اصلی</span></button>
         <button type="button" class="nav-item" data-nav-item="survey" data-nav="survey"><i class="ico-slot" data-ico="clipboard"></i><span class="nav-txt">نظرسنجی<span class="nav-dot" data-dot="survey" hidden></span></span></button>
+        <button type="button" class="nav-item" data-nav-item="exams" data-nav="exams"><i class="ico-slot" data-ico="clipboard"></i><span class="nav-txt">آزمون‌ها</span></button>
       </div>
       <div class="drawer-sep"></div>
       <div class="nav-group">
@@ -1193,9 +1225,9 @@
   /* ---------- state (server data + local prefs) ---------- */
   var state = {
     questions: [], participants: 0, users: [], chats: [], theme: 'light', lite: false,
-    settings: { optional: false, multi: false, multiAll: true, multiIds: [] }, myVotes: []
+    settings: { optional: false, multi: false, multiAll: true, multiIds: [] }, myVotes: [], userVotes: []
   };
-  var ui = { qSettingsOpen: false, scopeOpen: false };
+     var ui = { qSettingsOpen: false, scopeOpen: false, manualScopeOpen: false };
 
   function loadPrefs() {
     var raw = null;
@@ -1324,8 +1356,8 @@
   var syncSig = '';
   function resetServerState() {
     state.questions = []; state.participants = 0; state.users = []; state.chats = [];
-    state.settings = { optional: false, multi: false, multiAll: true, multiIds: [] };
-    state.myVotes = [];
+    state.settings = { optional: false, multi: false, multiAll: true, multiIds: [], manual: false, manualAll: true, manualIds: [] };
+    state.myVotes = []; state.userVotes = [];
   }
   function applyServerState(data) {
     data = data || {};
@@ -1338,9 +1370,13 @@
       optional: !!st.optional,
       multi: !!st.multi,
       multiAll: st.multiAll !== false,
-      multiIds: Array.isArray(st.multiIds) ? st.multiIds.map(String) : []
+      multiIds: Array.isArray(st.multiIds) ? st.multiIds.map(String) : [],
+      manual: !!st.manual,
+      manualAll: st.manualAll !== false,
+      manualIds: Array.isArray(st.manualIds) ? st.manualIds.map(String) : []
     };
     state.myVotes = Array.isArray(data.myVotes) ? data.myVotes : [];
+    state.userVotes = Array.isArray(data.userVotes) ? data.userVotes : [];
     if (data.user) {
       var me = null;
       state.users.forEach(function (u) { if (u.id === data.user.id) me = u; });
@@ -1802,7 +1838,7 @@
 
   /* ---------- navigation & history ---------- */
   var SCREENS = {
-    home: 'screen-home', survey: 'screen-survey', account: 'screen-account', users: 'screen-users',
+    home: 'screen-home', survey: 'screen-survey', exams: 'screen-exams', account: 'screen-account', users: 'screen-users',
     settings: 'screen-settings', support: 'screen-support', messages: 'screen-messages', chat: 'screen-chat'
   };
   var PANELS = ['account', 'users', 'settings', 'support', 'messages', 'chat'];
@@ -1810,7 +1846,7 @@
   function normalizeNav(raw) {
     var n = baseNav();
     if (raw && typeof raw === 'object') {
-      n.view = raw.view === 'survey' ? 'survey' : 'home';
+      n.view = (raw.view === 'survey' || raw.view === 'exams') ? raw.view : 'home';
       n.tab = raw.tab === 'results' ? 'results' : 'input';
       n.drawer = !!raw.drawer;
       if (PANELS.indexOf(raw.panel) !== -1) n.panel = raw.panel;
@@ -1926,6 +1962,7 @@
     switch (scr) {
       case 'home': renderHome(); break;
       case 'survey': renderSurveyScreen(); break;
+      case 'exams': renderExamsScreen(); break;
       case 'account': renderAccount(); break;
       case 'users': renderUsers(); break;
       case 'settings': renderSettings(); break;
@@ -1992,13 +2029,15 @@
   function showAdminMsg(msg) { var el = $('#adminMsg'); if (el) { el.textContent = msg; el.classList.add('show'); } }
 
   function adminListHTML() {
-    var html = '<div class="list-head"><h3>' + icon('list') + ' سوال‌های ثبت‌شده <span class="count-pill">' + faNum(state.questions.length) + '</span></h3>' +
+    var html = '<div class="list-head"><h3>' + icon('list') + ' سوال‌های ثبت‌شده <span class="count-pill">' + faNum(surveyQuestions().length) + '</span></h3>' +
       (state.questions.length ? '<button type="button" class="btn btn-danger-soft btn-sm" data-action="clear-all">' + icon('trash') + ' پاک کردن همه</button>' : '') +
       '</div>';
-    if (!state.questions.length) return html + '<div class="empty small">هنوز سوالی اضافه نشده است. اولین سوال را از فرم بالا ثبت کنید.</div>';
-    html += state.questions.map(function (q, i) {
-      return '<div class="admin-q">' +
+    var _qs = surveyQuestions();
+    if (!_qs.length) return html + '<div class="empty small">هنوز سوالی اضافه نشده است. اولین سوال را از فرم بالا ثبت کنید.</div>';
+    html += _qs.map(function (q, i) {
+      return '<div class="admin-q" draggable="true" data-qid="' + q.id + '">' +
         '<div class="admin-q-head">' +
+          '<span class="drag-handle" title="جابه‌جایی سوال" aria-label="جابه‌جایی سوال">' + icon('list') + '</span>' +
           '<span class="num-badge">' + faNum(i + 1) + '</span>' +
           '<p class="admin-q-text">' + esc(q.text) + '</p>' +
           '<button type="button" class="icon-btn danger" data-action="del-q" data-id="' + q.id + '" title="حذف سوال" aria-label="حذف سوال">' + icon('trash') + '</button>' +
@@ -2030,8 +2069,9 @@
     if (!state.settings.multi) return '';
     var s = state.settings;
     var items = '<label class="scope-item all"><input type="checkbox" data-scope="all"' + (s.multiAll ? ' checked' : '') + '><span>همه سوال‌ها</span></label>';
-    if (state.questions.length) {
-      items += state.questions.map(function (q, i) {
+    var _qs = surveyQuestions();
+    if (_qs.length) {
+      items += _qs.map(function (q, i) {
         var checked = s.multiAll || s.multiIds.indexOf(String(q.id)) !== -1;
         return '<label class="scope-item"><input type="checkbox" data-scope="q" value="' + q.id + '"' + (checked ? ' checked' : '') + (s.multiAll ? ' disabled' : '') + '><span>' + faNum(i + 1) + '. ' + esc(q.text) + '</span></label>';
       }).join('');
@@ -2045,6 +2085,40 @@
         '<div class="scope-menu" id="scopeMenu"' + (ui.scopeOpen ? '' : ' hidden') + '>' + items + '</div>' +
       '</div>' +
     '</div>';
+  }
+  function manualScopeLabelText() {
+    var s = state.settings;
+    if (s.manualAll) return 'همه سوال‌ها';
+    if (!s.manualIds.length) return 'هیچ سوالی انتخاب نشده';
+    return faNum(s.manualIds.length) + ' سوال انتخاب شده';
+  }
+  function manualScopeBoxHTML() {
+    if (!state.settings.manual) return '';
+    var s = state.settings;
+    var items = '<label class="scope-item all"><input type="checkbox" data-mscope="all"' + (s.manualAll ? ' checked' : '') + '><span>همه سوال‌ها</span></label>';
+    if (state.questions.length) {
+      items += state.questions.map(function (q, i) {
+        var checked = s.manualAll || s.manualIds.indexOf(String(q.id)) !== -1;
+        return '<label class="scope-item"><input type="checkbox" data-mscope="q" value="' + q.id + '"' + (checked ? ' checked' : '') + (s.manualAll ? ' disabled' : '') + '><span>' + faNum(i + 1) + '. ' + esc(q.text) + '</span></label>';
+      }).join('');
+    } else {
+      items += '<div class="scope-empty">هنوز سوالی ثبت نشده است.</div>';
+    }
+    return '<div class="qset-scope">' +
+      '<span class="label">این امکان برای کدام سوال‌ها فعال باشد؟</span>' +
+      '<div class="scope-box' + (ui.manualScopeOpen ? ' open' : '') + '" id="manualScopeBox">' +
+        '<button type="button" class="scope-btn" data-action="toggle-manual-scope" aria-expanded="' + (ui.manualScopeOpen ? 'true' : 'false') + '"><span id="manualScopeLabel">' + manualScopeLabelText() + '</span>' + icon('chevronLeft') + '</button>' +
+        '<div class="scope-menu" id="manualScopeMenu"' + (ui.manualScopeOpen ? '' : ' hidden') + '>' + items + '</div>' +
+      '</div>' +
+    '</div>';
+  }
+  function openManualScopeMenu(open) {
+    ui.manualScopeOpen = !!open;
+    var box = $('#manualScopeBox'), menu = $('#manualScopeMenu');
+    var btn = box ? box.querySelector('.scope-btn') : null;
+    if (box) box.classList.toggle('open', ui.manualScopeOpen);
+    if (menu) menu.hidden = !ui.manualScopeOpen;
+    if (btn) btn.setAttribute('aria-expanded', ui.manualScopeOpen ? 'true' : 'false');
   }
   function openScopeMenu(open) {
     ui.scopeOpen = !!open;
@@ -2065,8 +2139,10 @@
         '<div class="qset-rows">' +
           qsetRow('optional', 'checkCircle', 'پاسخ به همه سوال‌ها لازم نیست', 'وقتی روشن باشد، کاربران می‌توانند فقط به بعضی سوال‌ها جواب دهند و لازم نیست به همه پاسخ دهند.', state.settings.optional) +
           qsetRow('multi', 'list', 'انتخاب چند گزینه در یک سوال', 'وقتی روشن باشد، کاربر می‌تواند در هر سوال بیش از یک گزینه انتخاب کند.', state.settings.multi) +
+          qsetRow('manual', 'edit', 'پاسخ دستی (متنی) برای سوال‌ها', 'وقتی روشن باشد، کاربر می‌تواند برای سوال‌های انتخاب‌شده پاسخ متنی بنویسد.', state.settings.manual) +
         '</div>' +
         scopeBoxHTML() +
+        manualScopeBoxHTML() +
       '</div>' +
     '</div>';
   }
@@ -2090,6 +2166,7 @@
     if (!ui.qSettingsOpen) return;
     ui.qSettingsOpen = false;
     ui.scopeOpen = false;
+    ui.manualScopeOpen = false;
     applyQSettingsUI();
   }
   function saveSurveySettings() {
@@ -2100,7 +2177,10 @@
         p_optional: !!s.optional,
         p_multi: !!s.multi,
         p_multi_all: !!s.multiAll,
-        p_multi_ids: s.multiIds
+        p_multi_ids: s.multiIds,
+        p_manual: !!s.manual,
+        p_manual_all: !!s.manualAll,
+        p_manual_ids: s.manualIds
       }).then(function () { return pull(); });
     }, function () {
       refreshKeepDrafts();
@@ -2115,18 +2195,38 @@
     else if (key === 'multi') {
       state.settings.multi = !!on;
       if (!on) ui.scopeOpen = false;
+    } else if (key === 'manual') {
+      state.settings.manual = !!on;
+      if (!on) ui.manualScopeOpen = false;
     }
     applyQSettingsUI();
     saveSurveySettings();
   }
   function handleScopeChange(t) {
     var s = state.settings;
+    if (t.dataset.mscope) {
+      if (t.dataset.mscope === 'all') {
+        if (t.checked) {
+          s.manualAll = true;
+        } else {
+          s.manualAll = false;
+          s.manualIds = surveyQuestions().map(function (q) { return String(q.id); });
+        }
+      } else if (t.dataset.mscope === 'q') {
+        var mid = String(t.value);
+        var mids = s.manualIds.filter(function (x) { return x !== mid; });
+        if (t.checked) mids.push(mid);
+        s.manualIds = mids;
+      }
+      saveSurveySettings();
+      return;
+    }
     if (t.dataset.scope === 'all') {
       if (t.checked) {
         s.multiAll = true;
       } else {
         s.multiAll = false;
-        s.multiIds = state.questions.map(function (q) { return String(q.id); });
+        s.multiIds = surveyQuestions().map(function (q) { return String(q.id); });
       }
     } else if (t.dataset.scope === 'q') {
       var id = String(t.value);
@@ -2259,7 +2359,7 @@
 
   /* ---------- results ---------- */
   function renderResultsInto(wrap) {
-    var qs = state.questions;
+    var qs = surveyQuestions();
     if (!qs.length) {
       wrap.innerHTML = emptyState('chart', 'هنوز نتیجه‌ای برای نمایش نیست',
         'ابتدا از تب «وارد کردن سوالات» سوال اضافه کنید و پاسخ‌ها را ثبت کنید تا نتایج اینجا نمایش داده شود.',
@@ -2298,8 +2398,42 @@
         (total ? rows : '<div class="res-empty">هنوز پاسخی برای این سوال ثبت نشده است.</div>') +
       '</article>';
     });
-    html += '<div class="results-actions"><button type="button" class="btn btn-gold" data-action="print-results">' + icon('printer') + ' چاپ PDF</button></div>';
+    html += '<div class="results-actions"><button type="button" class="btn btn-gold" data-action="print-results">' + icon('printer') + ' چاپ نتیجه کلی (PDF)</button></div>';
+
+    /* per-user results */
+    var uv = (isAdmin() && Array.isArray(state.userVotes)) ? state.userVotes : [];
+    html += '<section class="card" style="margin-top:18px"><h3 class="res-section-title">' + icon('users') + ' نتیجه هر فرد</h3>';
+    if (!uv.length) {
+      html += '<div class="empty small">هنوز کسی پاسخی ثبت نکرده است.</div>';
+    } else {
+      html += '<div class="results-toolbar"><button type="button" class="btn btn-soft btn-sm" data-action="print-user-results">' + icon('printer') + ' چاپ PDF</button></div>';
+      html += uv.map(function (uvr) {
+        var u = userById(uvr.userId);
+        var name = u ? u.name : 'کاربر';
+        var answers = Array.isArray(uvr.answers) ? uvr.answers : [];
+        var detail = answers.map(function (a) {
+          var q = state.questions.filter(function (x) { return String(x.id) === String(a.q); })[0];
+          var opt = q && a.o ? q.options.filter(function (o) { return String(o.id) === String(a.o); })[0] : null;
+          var line = '<div class="per-user-line"><span class="per-user-q">' + esc(q ? q.text : '—') + '</span><span class="per-user-a">' + esc(opt ? opt.text : (a.o ? '—' : '')) + '</span></div>';
+          if (a.t) line += '<div class="per-user-line"><span class="per-user-q">پاسخ متنی</span><span class="per-user-a">' + esc(a.t) + '</span></div>';
+          return line;
+        }).join('');
+        return '<div class="per-user-row" data-userid="' + uvr.userId + '">' +
+          '<button type="button" class="per-user-head" data-action="toggle-user-result" data-userid="' + uvr.userId + '">' +
+            '<span class="avatar">' + esc(initialOf(name)) + '</span>' +
+            '<span class="per-user-name">' + esc(name) + '</span>' +
+            '<span class="votes-pill">' + icon('clipboard') + faNum(answers.length) + ' پاسخ</span>' +
+            icon('chevronLeft') +
+          '</button>' +
+          '<div class="per-user-detail" id="userResult_' + uvr.userId + '" hidden>' + detail + '</div>' +
+        '</div>';
+      }).join('');
+    }
+    html += '</section>';
     wrap.innerHTML = html;
+    setTimeout(function () {
+      $$('.bar > i', wrap).forEach(function (el) { el.style.width = (el.dataset.w || 0) + '%'; });
+    }, 70);
     setTimeout(function () {
       $$('.bar > i', wrap).forEach(function (el) { el.style.width = (el.dataset.w || 0) + '%'; });
     }, 70);
@@ -2318,7 +2452,7 @@
         }
       }
     } catch (e) {}
-    var qs = state.questions;
+    var qs = surveyQuestions();
     var totalVotes = totalVotesAll();
     var dateStr = '';
     try { dateStr = new Date().toLocaleDateString('fa-IR', { year: 'numeric', month: 'long', day: 'numeric' }); } catch (e) {}
@@ -2405,22 +2539,153 @@
     } catch (e) { setTimeout(fire, 400); }
   }
 
+  /* ---------- print per-user results as PDF ---------- */
+  function userResultHTML(uvr) {
+    var u = userById(uvr.userId);
+    var name = u ? u.name : 'کاربر';
+    var phone = u ? u.phone : '';
+    var answers = Array.isArray(uvr.answers) ? uvr.answers : [];
+    var rows = answers.map(function (a) {
+      var q = state.questions.filter(function (x) { return String(x.id) === String(a.q); })[0];
+      var opt = q && a.o ? q.options.filter(function (o) { return String(o.id) === String(a.o); })[0] : null;
+      var txt = esc(q ? q.text : '—') + (a.t ? ' — ' + esc(a.t) : '');
+      return '<div class="pu-row"><span class="pu-q">' + esc(q ? q.text : '—') + '</span><span class="pu-a">' + esc(opt ? opt.text : (a.t ? a.t : '—')) + '</span></div>';
+    }).join('');
+    return '<section class="pu-card">' +
+      '<div class="pu-head"><span class="pu-avatar">' + esc(initialOf(name)) + '</span><div><b>' + esc(name) + '</b><small>' + (phone ? faDigits(phone) : '') + '</small></div><span class="pu-count">' + faNum(answers.length) + ' پاسخ</span></div>' +
+      (rows || '<p class="pu-empty">پاسخی ثبت نشده است.</p>') +
+    '</section>';
+  }
+  function doPrintUserResults(selectedIds) {
+    var uv = (state.userVotes || []).filter(function (u) { return !selectedIds || selectedIds.indexOf(String(u.userId)) !== -1; });
+    if (!uv.length) { toast('کسی برای چاپ انتخاب نشده است.'); return; }
+    var ff = '';
+    try {
+      for (var s = 0; s < document.styleSheets.length; s++) {
+        var rules = document.styleSheets[s].cssRules || [];
+        for (var r = 0; r < rules.length; r++) {
+          var rule = rules[r];
+          if ((rule.type === 5 || (rule.cssText && rule.cssText.indexOf('@font-face') === 0)) && rule.cssText) ff += rule.cssText + '\n';
+        }
+      }
+    } catch (e) {}
+    var dateStr = '';
+    try { dateStr = new Date().toLocaleDateString('fa-IR', { year: 'numeric', month: 'long', day: 'numeric' }); } catch (e) {}
+    var body =
+      '<header class="rpt-head">' +
+        (LOGO_SRC ? '<img class="rpt-logo" src="' + LOGO_SRC + '" alt="">' : '') +
+        '<div class="rpt-titles"><h1>گزارش پاسخ‌های فردی</h1><p>هم قدم با ولی</p></div>' +
+      '</header>' +
+      '<div class="rpt-meta"><span>تاریخ گزارش: ' + esc(dateStr) + '</span><span>تهیه‌شده توسط مدیر سایت</span></div>' +
+      '<div class="rpt-sum"><div class="rpt-stat"><b>' + faNum(uv.length) + '</b><span>فرد</span></div></div>' +
+      '<main>' + uv.map(userResultHTML).join('') + '</main>' +
+      '<footer class="rpt-foot">هم قدم با ولی · نظرسنجی و تحلیل پاسخ‌ها</footer>';
+    var css = [
+      '@page { size: A4; margin: 13mm 11mm 14mm; }',
+      '* { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }',
+      'html, body { margin: 0; padding: 0; }',
+      "body { font-family: 'Abar', Tahoma, sans-serif; color: #3b3222; background: #fff; direction: rtl; font-size: 12.5px; line-height: 1.9; }",
+      '.rpt-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 12px; border-bottom: 3px solid #c49a2c; }',
+      '.rpt-logo { height: 68px; width: auto; }',
+      '.rpt-titles h1 { margin: 0; font-size: 22px; font-weight: 900; color: #8f6a12; }',
+      '.rpt-titles p { margin: 0; font-size: 13px; color: #8b7e66; }',
+      '.rpt-meta { display: flex; justify-content: space-between; gap: 10px; font-size: 11.5px; color: #8b7e66; margin: 8px 2px 14px; }',
+      '.rpt-sum { display: flex; gap: 10px; margin-bottom: 16px; }',
+      '.rpt-stat { flex: 1; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid rgba(196,154,44,.35); border-radius: 14px; background: #fdf6e3; }',
+      '.rpt-stat b { font-size: 20px; font-weight: 800; color: #8f6a12; }',
+      '.rpt-stat span { font-size: 12px; color: #8b7e66; }',
+      '.pu-card { border: 1px solid rgba(196,154,44,.35); border-radius: 16px; padding: 12px 16px; margin-bottom: 12px; background: #fffdf8; break-inside: avoid; page-break-inside: avoid; }',
+      '.pu-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid rgba(196,154,44,.25); }',
+      '.pu-avatar { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg,#f2d987,#c49a2c); color: #33240a; font-weight: 800; display: flex; align-items: center; justify-content: center; }',
+      '.pu-head b { font-size: 15px; font-weight: 800; }',
+      '.pu-head small { display: block; font-size: 11.5px; color: #8b7e66; }',
+      '.pu-count { margin-right: auto; background: #f8ecc9; color: #8f6a12; border-radius: 999px; padding: 1px 10px; font-size: 11px; font-weight: 700; white-space: nowrap; }',
+      '.pu-row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px dashed rgba(196,154,44,.25); }',
+      '.pu-row:last-child { border-bottom: none; }',
+      '.pu-q { flex: 1; font-weight: 600; }',
+      '.pu-a { font-weight: 800; color: #8f6a12; white-space: nowrap; }',
+      '.pu-empty { margin: 0; font-size: 12px; color: #8b7e66; text-align: center; padding: 8px; }',
+      '.rpt-foot { margin-top: 14px; padding-top: 8px; border-top: 1px solid rgba(196,154,44,.35); text-align: center; font-size: 11px; color: #8b7e66; }'
+    ].join('\n');
+    var old = document.getElementById('printFrame');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var fr = document.createElement('iframe');
+    fr.id = 'printFrame';
+    fr.setAttribute('aria-hidden', 'true');
+    fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+    document.body.appendChild(fr);
+    var doc = fr.contentDocument || (fr.contentWindow && fr.contentWindow.document);
+    if (!doc) { toast('چاپ انجام نشد.'); return; }
+    doc.open();
+    doc.write('<!DOCTYPE html><html dir="rtl" lang="fa"><head><meta charset="utf-8"><title>گزارش پاسخ‌های فردی — هم قدم با ولی</title><style>' + ff + '\n' + css + '</style></head><body>' + body + '</body></html>');
+    doc.close();
+    function fire() {
+      try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { toast('چاپ انجام نشد.'); }
+    }
+    try {
+      if (doc.fonts && doc.fonts.ready && doc.fonts.ready.then) doc.fonts.ready.then(function () { setTimeout(fire, 80); });
+      else setTimeout(fire, 400);
+    } catch (e) { setTimeout(fire, 400); }
+  }
+  function printUserResults() {
+    var uv = state.userVotes || [];
+    if (!uv.length) { toast('کسی برای چاپ نیست.'); return; }
+    if (uv.length === 1) { doPrintUserResults(null); return; }
+    var items = uv.map(function (u) {
+      var usr = userById(u.userId);
+      var name = usr ? usr.name : 'کاربر';
+      return '<label class="scope-item"><input type="checkbox" class="pu-pick" value="' + u.userId + '" checked><span>' + esc(name) + ' (' + faNum((u.answers || []).length) + ' پاسخ)</span></label>';
+    }).join('');
+    $('#modalRoot').innerHTML =
+      '<div class="modal-overlay">' +
+        '<div class="modal" role="dialog" aria-modal="true">' +
+          '<span class="modal-icon info">' + icon('printer') + '</span>' +
+          '<h3>چاپ پاسخ‌های فردی</h3>' +
+          '<p>افرادی را که می‌خواهید در PDF باشند تیک بزنید.</p>' +
+          '<div class="scope-box open" style="margin:8px 0"><div class="scope-menu" style="max-height:220px;overflow:auto">' + items + '</div></div>' +
+          '<div class="modal-actions">' +
+            '<button type="button" class="btn btn-ghost" data-action="modal-cancel">انصراف</button>' +
+            '<button type="button" class="btn btn-gold" id="puPrintBtn">چاپ</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    var btn = document.getElementById('puPrintBtn');
+    if (btn) btn.addEventListener('click', function () {
+      var ids = $$('.pu-pick').filter(function (c) { return c.checked; }).map(function (c) { return c.value; });
+      closeModal();
+      if (!ids.length) { toast('حداقل یک نفر را انتخاب کنید.'); return; }
+      doPrintUserResults(ids);
+    });
+  }
+
   /* ---------- user survey ---------- */
+  function surveyQuestions() { return state.questions.filter(function (q) { return q.section !== 'exam'; }); }
+  function examQuestions() { return state.questions.filter(function (q) { return q.section === 'exam'; }); }
   function qIsMulti(q) {
     if (!state.settings.multi) return false;
     if (state.settings.multiAll) return true;
     return state.settings.multiIds.indexOf(String(q.id)) !== -1;
   }
+  function qIsManual(q) {
+    if (!state.settings.manual) return false;
+    if (state.settings.manualAll) return true;
+    return state.settings.manualIds.indexOf(String(q.id)) !== -1;
+  }
   function myPicked(qid) {
-    return state.myVotes.filter(function (v) { return v.q === String(qid); }).map(function (v) { return v.o; });
+    return state.myVotes.filter(function (v) { return String(v.q) === String(qid); }).map(function (v) { return String(v.o); });
+  }
+  function myText(qid) {
+    var arr = state.myVotes.filter(function (v) { return String(v.q) === String(qid) && v.t; });
+    return arr.length ? String(arr[0].t) : '';
   }
   function renderSurveyUserInto(wrap) {
-    if (!state.questions.length) {
+    var _qs = surveyQuestions();
+    if (!_qs.length) {
       wrap.innerHTML = emptyState('clipboard', 'هنوز سوالی برای پاسخ دادن نیست', 'هنوز نظرسنجی فعالی ثبت نشده است. لطفاً کمی بعد دوباره سر بزنید.');
       return;
     }
     var optional = !!state.settings.optional;
-    var anyMulti = state.questions.some(qIsMulti);
+    var anyMulti = _qs.some(qIsMulti);
     var notice = '';
     if (currentUser.voted) {
       notice += '<div class="notice">' + icon('checkCircle') + '<span>' +
@@ -2432,17 +2697,24 @@
     if (optional) {
       notice += '<div class="notice">' + icon('info') + '<span>پاسخ دادن به همه سوال‌ها لازم نیست؛ می‌توانید فقط به سوال‌هایی که می‌خواهید جواب دهید.</span></div>';
     }
-    var cards = state.questions.map(function (q, i) {
+    var cards = _qs.map(function (q, i) {
       var multi = qIsMulti(q);
+      var manual = qIsManual(q);
       var picked = myPicked(q.id);
       var options = q.options.map(function (o) {
         var on = picked.indexOf(String(o.id)) !== -1;
         return '<label class="opt' + (on ? ' checked' : '') + '"><input type="' + (multi ? 'checkbox' : 'radio') + '" name="q_' + q.id + '" value="' + o.id + '"' + (on ? ' checked' : '') + '><span>' + esc(o.text) + '</span></label>';
       }).join('');
+      var manualHtml = '';
+      if (manual) {
+        manualHtml = '<div class="manual-answer"><label class="label" for="manual_' + q.id + '">پاسخ شما (متنی)</label>' +
+          '<textarea id="manual_' + q.id + '" class="input manual-input" rows="2" maxlength="500" placeholder="پاسخ خود را بنویسید...">' + esc(myText(q.id)) + '</textarea></div>';
+      }
       return '<article class="card q-card" data-qid="' + q.id + '">' +
         '<div class="q-head"><span class="num-badge">' + faNum(i + 1) + '</span><h3 class="q-text">' + esc(q.text) + '</h3>' +
-          (multi ? '<span class="votes-pill">چندگزینه‌ای</span>' : '') + '</div>' +
+          (multi ? '<span class="votes-pill">چندگزینه‌ای</span>' : '') + (manual ? '<span class="votes-pill">پاسخ متنی</span>' : '') + '</div>' +
         '<div class="opt-list">' + options + '</div>' +
+        manualHtml +
         '<p class="q-error">' + (multi ? 'لطفاً حداقل یکی از گزینه‌ها را انتخاب کنید.' : 'لطفاً یکی از گزینه‌ها را انتخاب کنید.') + '</p>' +
       '</article>';
     }).join('');
@@ -2454,10 +2726,11 @@
         '</div>' +
       '</form>';
   }
-  function commitVotes(answers) {
+  function commitVotes(answers, texts) {
     var payload = answers.map(function (pair) { return { q: pair[0].id, o: pair[1] }; });
+    var textPayload = (texts || []).filter(function (t) { return t && t.text && String(t.text).trim(); }).map(function (t) { return { q: t.q, t: String(t.text).trim() }; });
     runTask(function () {
-      return rpc('submit_votes', { p_token: token, p_answers: payload }).then(function () { return pull(); });
+      return rpc('submit_votes', { p_token: token, p_answers: payload, p_texts: textPayload }).then(function () { return pull(); });
     }, function () {
       refresh();
       window.scrollTo({ top: 0, behavior: state.lite ? 'auto' : 'smooth' });
@@ -2473,11 +2746,15 @@
   }
   function handleSurveySubmit(form) {
     var optional = !!state.settings.optional;
-    var firstBad = null, answers = [];
-    state.questions.forEach(function (q) {
+    var firstBad = null, answers = [], texts = [];
+    surveyQuestions().forEach(function (q) {
       var card = form.querySelector('[data-qid="' + q.id + '"]');
       var picked = $$('input[name="q_' + q.id + '"]:checked', form);
-      if (!picked.length) {
+      var manualEl = form.querySelector('#manual_' + q.id);
+      var manualText = manualEl ? String(manualEl.value || '').trim() : '';
+      if (manualText) texts.push({ q: q.id, text: manualText });
+      var hasText = !!manualText;
+      if (!picked.length && !hasText) {
         if (optional) {
           if (card) card.classList.remove('invalid');
         } else {
@@ -2489,7 +2766,7 @@
         picked.forEach(function (p) { answers.push([q, p.value]); });
       }
     });
-    if (!answers.length) {
+    if (!answers.length && !texts.length) {
       var firstCard = form.querySelector('.q-card');
       if (firstCard) firstCard.scrollIntoView({ behavior: state.lite ? 'auto' : 'smooth', block: 'center' });
       toast('لطفاً به حداقل یکی از سوال‌ها پاسخ دهید.');
@@ -2505,17 +2782,225 @@
         title: 'ثبت پاسخ جدید', icon: 'info', danger: false,
         text: 'شما قبلاً پاسخ داده‌اید. با ثبت دوباره، پاسخ‌های قبلی شما حذف و پاسخ‌های جدید جایگزین آن‌ها می‌شود. ادامه می‌دهید؟',
         confirmText: 'ثبت پاسخ جدید',
-        onConfirm: function () { commitVotes(answers); }
+        onConfirm: function () { commitVotes(answers, texts); }
       });
       return;
     }
-    commitVotes(answers);
+    commitVotes(answers, texts);
   }
   function handleSurveyChange(input) {
     var list = input.closest('.opt-list');
     if (list) $$('.opt', list).forEach(function (l) { l.classList.toggle('checked', !!l.querySelector('input:checked')); });
     var card = input.closest('.q-card');
     if (card) card.classList.remove('invalid');
+  }
+
+  function examAdminListHTML() {
+    var qs = examQuestions();
+    var html = '<div class="list-head"><h3>' + icon('list') + ' سوال‌های آزمون <span class="count-pill">' + faNum(qs.length) + '</span></h3>' +
+      (qs.length ? '<button type="button" class="btn btn-danger-soft btn-sm" data-action="clear-all-exams">' + icon('trash') + ' پاک کردن همه</button>' : '') +
+      '</div>';
+    if (!qs.length) return html + '<div class="empty small">هنوز سوالی اضافه نشده است.</div>';
+    html += qs.map(function (q, i) {
+      var correctId = q.correctOptionId;
+      var opts = q.options.map(function (o) {
+        var isCorrect = correctId && String(correctId) === String(o.id);
+        return '<span class="chip' + (isCorrect ? ' top' : '') + '">' + esc(o.text) +
+          ' <button type="button" class="icon-btn" data-action="set-correct" data-qid="' + q.id + '" data-oid="' + o.id + '" title="گزینه صحیح" aria-label="گزینه صحیح">' + (isCorrect ? icon('starFill') : icon('star')) + '</button>' +
+          '</span>';
+      }).join('');
+      return '<div class="admin-q" data-qid="' + q.id + '">' +
+        '<div class="admin-q-head">' +
+          '<span class="num-badge">' + faNum(i + 1) + '</span>' +
+          '<p class="admin-q-text">' + esc(q.text) + '</p>' +
+          '<button type="button" class="icon-btn danger" data-action="del-exam-q" data-id="' + q.id + '" title="حذف سوال" aria-label="حذف سوال">' + icon('trash') + '</button>' +
+        '</div>' +
+        '<div class="admin-q-opts">' + opts + '</div>' +
+        (!correctId ? '<p class="q-error show" style="margin:6px 0 0">گزینه صحیح را با ستاره انتخاب کنید.</p>' : '') +
+      '</div>';
+    }).join('');
+    return html;
+  }
+  function renderExamAdminInto(wrap) {
+    wrap.innerHTML =
+      '<div class="card form-card">' +
+        '<div class="form-head"><h3>' + icon('plus') + ' سوال جدید آزمون</h3></div>' +
+        '<label class="label" for="examQText">متن سوال</label>' +
+        '<input type="text" id="examQText" class="input" placeholder="مثلاً: پایتخت ایران کدام است؟" maxlength="300" autocomplete="off">' +
+        '<div class="label-row">' +
+          '<span class="label">گزینه‌ها</span>' +
+          '<button type="button" class="btn btn-soft btn-sm" data-action="add-exam-opt">' + icon('plus') + ' افزودن گزینه</button>' +
+        '</div>' +
+        '<div id="examOptionList" class="opt-rows"></div>' +
+        '<p id="examAdminMsg" class="form-error"></p>' +
+        '<div class="form-actions"><button type="button" class="btn btn-gold" data-action="add-exam-q">' + icon('plus') + ' ثبت سوال</button></div>' +
+      '</div>' +
+      '<div class="card list-card"><div id="examListWrap">' + examAdminListHTML() + '</div></div>';
+    addExamOptionRow();
+    addExamOptionRow();
+  }
+  function addExamOptionRow() {
+    var list = $('#examOptionList');
+    if (!list) return null;
+    var row = document.createElement('div');
+    row.className = 'opt-row';
+    row.innerHTML =
+      '<span class="opt-index"></span>' +
+      '<input type="text" class="input opt-input" placeholder="متن گزینه" maxlength="200" autocomplete="off">' +
+      '<button type="button" class="icon-btn danger" data-action="remove-opt" title="حذف گزینه" aria-label="حذف گزینه">' + icon('trash') + '</button>';
+    list.appendChild(row);
+    renumberOptions();
+    return row;
+  }
+  function handleAddExamQuestion() {
+    var qText = $('#examQText'), list = $('#examOptionList');
+    if (!qText || !list) return;
+    var text = qText.value.trim();
+    var opts = $$('.opt-input', list).map(function (i) { return i.value.trim(); }).filter(function (v) { return v.length > 0; });
+    if (!text) { var m = $('#examAdminMsg'); if (m) { m.textContent = 'لطفاً متن سوال را بنویسید.'; m.classList.add('show'); } return; }
+    if (opts.length < 2) { var m2 = $('#examAdminMsg'); if (m2) { m2.textContent = 'حداقل دو گزینه لازم است.'; m2.classList.add('show'); } return; }
+    runTask(function () {
+      return rpc('add_question', { p_token: token, p_text: text, p_options: opts, p_section: 'exam' }).then(function () { return pull(); });
+    }, function () {
+      refresh();
+      toast('سوال آزمون با موفقیت اضافه شد.');
+    }, function (err) {
+      var m = $('#examAdminMsg'); if (m) { m.textContent = errText(err, 'ثبت سوال انجام نشد.'); m.classList.add('show'); }
+    });
+  }
+
+  function renderExamResultsInto(wrap) {
+    var qs = examQuestions();
+    if (!qs.length) {
+      wrap.innerHTML = emptyState('chart', 'هنوز سوالی برای آزمون نیست', 'ابتدا از تب «وارد کردن سوالات» سوال اضافه کنید.');
+      return;
+    }
+    var uv = (isAdmin() && Array.isArray(state.userVotes)) ? state.userVotes : [];
+    // compute scores
+    var totalQ = qs.length;
+    var rowsHtml = uv.map(function (uvr) {
+      var u = userById(uvr.userId);
+      var name = u ? u.name : 'کاربر';
+      var answers = Array.isArray(uvr.answers) ? uvr.answers : [];
+      var correct = 0;
+      answers.forEach(function (a) {
+        var q = qs.filter(function (x) { return String(x.id) === String(a.q); })[0];
+        if (q && q.correctOptionId && String(a.o) === String(q.correctOptionId)) correct++;
+      });
+      var pct = totalQ ? Math.round((correct / totalQ) * 100) : 0;
+      return '<div class="per-user-row"><button type="button" class="per-user-head"><span class="avatar">' + esc(initialOf(name)) + '</span><span class="per-user-name">' + esc(name) + '</span><span class="votes-pill">' + faNum(correct) + '/' + faNum(totalQ) + ' · ' + faNum(pct) + '٪</span></button></div>';
+    }).join('');
+    wrap.innerHTML =
+      '<div class="results-toolbar"><button type="button" class="btn btn-soft btn-sm" data-action="print-exam-results">' + icon('printer') + ' چاپ PDF</button></div>' +
+      '<div class="stat-grid" style="margin-top:0;margin-bottom:20px">' +
+        '<div class="stat"><span class="stat-icon">' + icon('clipboard') + '</span><div><b>' + faNum(qs.length) + '</b><span>سوال</span></div></div>' +
+        '<div class="stat"><span class="stat-icon">' + icon('users') + '</span><div><b>' + faNum(uv.length) + '</b><span>شرکت‌کننده</span></div></div>' +
+      '</div>' +
+      (uv.length ? rowsHtml : '<div class="empty small">هنوز کسی در آزمون شرکت نکرده است.</div>');
+  }
+
+  function renderExamUserInto(wrap) {
+    var qs = examQuestions();
+    if (!qs.length) {
+      wrap.innerHTML = emptyState('clipboard', 'هنوز سوالی برای آزمون نیست', 'لطفاً کمی بعد دوباره سر بزنید.');
+      return;
+    }
+    var cards = qs.map(function (q, i) {
+      var picked = myPicked(q.id);
+      var options = q.options.map(function (o) {
+        var on = picked.indexOf(String(o.id)) !== -1;
+        return '<label class="opt' + (on ? ' checked' : '') + '"><input type="radio" name="q_' + q.id + '" value="' + o.id + '"' + (on ? ' checked' : '') + '><span>' + esc(o.text) + '</span></label>';
+      }).join('');
+      return '<article class="card q-card" data-qid="' + q.id + '">' +
+        '<div class="q-head"><span class="num-badge">' + faNum(i + 1) + '</span><h3 class="q-text">' + esc(q.text) + '</h3></div>' +
+        '<div class="opt-list">' + options + '</div>' +
+      '</article>';
+    }).join('');
+    wrap.innerHTML =
+      '<form id="examForm" novalidate>' + cards +
+        '<div class="submit-row">' +
+          '<button type="submit" class="btn btn-gold btn-lg">' + icon('checkCircle') + ' ثبت پاسخ‌ها</button>' +
+        '</div>' +
+      '</form>';
+  }
+
+  function handleExamSubmit(form) {
+    var answers = [];
+    examQuestions().forEach(function (q) {
+      var picked = $$('input[name="q_' + q.id + '"]:checked', form);
+      picked.forEach(function (p) { answers.push([q, p.value]); });
+    });
+    if (!answers.length) { toast('لطفاً به حداقل یکی از سوال‌ها پاسخ دهید.'); return; }
+    var payload = answers.map(function (pair) { return { q: pair[0].id, o: pair[1] }; });
+    runTask(function () {
+      return rpc('submit_votes', { p_token: token, p_answers: payload, p_section: 'exam' }).then(function () { return pull(); });
+    }, function () {
+      refresh();
+      // compute score
+      var qs = examQuestions();
+      var correct = 0;
+      answers.forEach(function (pair) {
+        var q = qs.filter(function (x) { return String(x.id) === String(pair[0].id); })[0];
+        if (q && q.correctOptionId && String(pair[1]) === String(q.correctOptionId)) correct++;
+      });
+      var pct = qs.length ? Math.round((correct / qs.length) * 100) : 0;
+      toast('نتیجه شما: ' + faNum(correct) + ' از ' + faNum(qs.length) + ' (' + faNum(pct) + '٪)');
+    }, function (err) {
+      toast(errText(err, 'ثبت پاسخ انجام نشد. دوباره تلاش کنید.'));
+    });
+  }
+
+  function printExamResults() {
+    var qs = examQuestions();
+    if (!qs.length) { toast('هنوز نتیجه‌ای برای چاپ نیست.'); return; }
+    var uv = (state.userVotes || []);
+    var ff = '';
+    try {
+      for (var s = 0; s < document.styleSheets.length; s++) {
+        var rules = document.styleSheets[s].cssRules || [];
+        for (var r = 0; r < rules.length; r++) {
+          var rule = rules[r];
+          if ((rule.type === 5 || (rule.cssText && rule.cssText.indexOf('@font-face') === 0)) && rule.cssText) ff += rule.cssText + '\n';
+        }
+      }
+    } catch (e) {}
+    var dateStr = '';
+    try { dateStr = new Date().toLocaleDateString('fa-IR', { year: 'numeric', month: 'long', day: 'numeric' }); } catch (e) {}
+    var rows = uv.map(function (uvr) {
+      var u = userById(uvr.userId);
+      var name = u ? u.name : 'کاربر';
+      var answers = Array.isArray(uvr.answers) ? uvr.answers : [];
+      var correct = 0;
+      answers.forEach(function (a) {
+        var q = qs.filter(function (x) { return String(x.id) === String(a.q); })[0];
+        if (q && q.correctOptionId && String(a.o) === String(q.correctOptionId)) correct++;
+      });
+      var pct = qs.length ? Math.round((correct / qs.length) * 100) : 0;
+      return '<div class="pu-row"><span class="pu-q">' + esc(name) + '</span><span class="pu-a">' + faNum(correct) + '/' + faNum(qs.length) + ' · ' + faNum(pct) + '٪</span></div>';
+    }).join('');
+    var body =
+      '<header class="rpt-head">' +
+        (LOGO_SRC ? '<img class="rpt-logo" src="' + LOGO_SRC + '" alt="">' : '') +
+        '<div class="rpt-titles"><h1>گزارش نتایج آزمون</h1><p>هم قدم با ولی</p></div>' +
+      '</header>' +
+      '<div class="rpt-meta"><span>تاریخ گزارش: ' + esc(dateStr) + '</span><span>تهیه‌شده توسط مدیر سایت</span></div>' +
+      '<div class="rpt-sum"><div class="rpt-stat"><b>' + faNum(uv.length) + '</b><span>شرکت‌کننده</span></div><div class="rpt-stat"><b>' + faNum(qs.length) + '</b><span>سوال</span></div></div>' +
+      '<main>' + (rows || '<p>شرکت‌کننده‌ای نیست.</p>') + '</main>' +
+      '<footer class="rpt-foot">هم قدم با ولی · آزمون</footer>';
+    var css = '@page { size: A4; margin: 13mm 11mm 14mm; }\n* { box-sizing: border-box; }\nbody { font-family: Tahoma, sans-serif; direction: rtl; }';
+    var old = document.getElementById('printFrame');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var fr = document.createElement('iframe');
+    fr.id = 'printFrame';
+    fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+    document.body.appendChild(fr);
+    var doc = fr.contentDocument || (fr.contentWindow && fr.contentWindow.document);
+    if (!doc) { toast('چاپ انجام نشد.'); return; }
+    doc.open();
+    doc.write('<!DOCTYPE html><html dir="rtl" lang="fa"><head><meta charset="utf-8"><title>گزارش آزمون</title><style>' + ff + '\n' + css + '</style></head><body>' + body + '</body></html>');
+    doc.close();
+    function fire() { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { toast('چاپ انجام نشد.'); } }
+    setTimeout(fire, 400);
   }
 
   /* ---------- account (user) ---------- */
@@ -2828,6 +3313,56 @@
     }
   }
 
+  /* ---------- drag & drop reorder (admin questions) ---------- */
+  var dragSrcId = null;
+  document.addEventListener('dragstart', function (e) {
+    if (!currentUser || !isAdmin()) return;
+    var row = e.target && e.target.closest ? e.target.closest('.admin-q') : null;
+    if (!row) return;
+    dragSrcId = row.dataset.qid;
+    row.classList.add('dragging');
+    try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragSrcId); } catch (err) {}
+  });
+  document.addEventListener('dragover', function (e) {
+    if (!dragSrcId) return;
+    var row = e.target && e.target.closest ? e.target.closest('.admin-q') : null;
+    if (!row || row.dataset.qid === dragSrcId) return;
+    e.preventDefault();
+    row.classList.add('drag-over');
+  });
+  document.addEventListener('dragleave', function (e) {
+    var row = e.target && e.target.closest ? e.target.closest('.admin-q') : null;
+    if (row) row.classList.remove('drag-over');
+  });
+  document.addEventListener('drop', function (e) {
+    if (!dragSrcId) return;
+    var row = e.target && e.target.closest ? e.target.closest('.admin-q') : null;
+    if (!row || row.dataset.qid === dragSrcId) return;
+    e.preventDefault();
+    row.classList.remove('drag-over');
+    var srcIdx = -1, dstIdx = -1;
+    state.questions.forEach(function (q, i) { if (String(q.id) === String(dragSrcId)) srcIdx = i; if (String(q.id) === String(row.dataset.qid)) dstIdx = i; });
+    if (srcIdx < 0 || dstIdx < 0) { dragSrcId = null; return; }
+    var moved = state.questions.splice(srcIdx, 1)[0];
+    state.questions.splice(dstIdx, 0, moved);
+    refreshList();
+    var ids = state.questions.map(function (q) { return q.id; });
+    runTask(function () {
+      return rpc('reorder_questions', { p_token: token, p_ids: ids }).then(function () { return pull(); });
+    }, function () {
+      refresh();
+      toast('ترتیب سوال‌ها ذخیره شد.');
+    }, function (err) {
+      toast(errText(err, 'ذخیره ترتیب انجام نشد. دوباره تلاش کنید.'));
+      pull().then(function () { if (currentUser) refreshKeepDrafts(); });
+    });
+    dragSrcId = null;
+  });
+  document.addEventListener('dragend', function () {
+    $$('.admin-q').forEach(function (r) { r.classList.remove('dragging', 'drag-over'); });
+    dragSrcId = null;
+  });
+
   /* ---------- events: click ---------- */
   document.addEventListener('click', function (e) {
     var t = e.target;
@@ -2864,13 +3399,14 @@
     var g = t.closest('[data-goto]');
     if (g) {
       e.preventDefault();
-      go({ view: g.dataset.goto === 'survey' ? 'survey' : 'home', panel: null, peer: null, drawer: false });
+      var gt = g.dataset.goto;
+      go({ view: (gt === 'survey' || gt === 'exams') ? gt : 'home', panel: null, peer: null, drawer: false });
       return;
     }
     var nb = t.closest('[data-nav]');
     if (nb) {
       var target = nb.dataset.nav;
-      if (target === 'home' || target === 'survey') go({ view: target, panel: null, peer: null, drawer: false }, { fromDrawer: true });
+      if (target === 'home' || target === 'survey' || target === 'exams') go({ view: target, panel: null, peer: null, drawer: false }, { fromDrawer: true });
       else go({ panel: target, peer: null, drawer: false }, { fromDrawer: true });
       return;
     }
@@ -2893,6 +3429,13 @@
       case 'auth-tab': setAuthTab(a.dataset.tab); break;
       case 'set-tab': go({ tab: a.dataset.tab }); break;
       case 'print-results': printResults(); break;
+      case 'toggle-user-result': {
+        var uid2 = a.dataset.userid;
+        var det = document.getElementById('userResult_' + uid2);
+        if (det) det.hidden = !det.hidden;
+        break;
+      }
+      case 'print-user-results': printUserResults(); break;
       case 'open-chat': go({ panel: 'chat', peer: a.dataset.id, drawer: false }); break;
       case 'toggle-q-settings':
         ui.qSettingsOpen = !ui.qSettingsOpen;
@@ -2901,6 +3444,9 @@
       case 'toggle-scope':
         openScopeMenu(!ui.scopeOpen);
         break;
+      case 'toggle-manual-scope':
+        openManualScopeMenu(!ui.manualScopeOpen);
+        break;
       case 'add-opt': {
         hideAdminMsg();
         var row = addOptionRow();
@@ -2908,6 +3454,46 @@
         break;
       }
       case 'add-q': handleAddQuestion(); break;
+      case 'add-exam-opt': {
+        var row = addExamOptionRow();
+        if (row) { try { row.querySelector('.opt-input').focus(); } catch (err) {} }
+        break;
+      }
+      case 'add-exam-q': handleAddExamQuestion(); break;
+      case 'del-exam-q': {
+        var id = a.dataset.id;
+        if (!id) break;
+        openConfirm({ title: 'حذف سوال', icon: 'trash', danger: true, text: 'این سوال حذف شود؟', confirmText: 'حذف',
+          onConfirm: function () {
+            runTask(function () { return rpc('delete_question', { p_token: token, p_id: id }).then(function () { return pull(); }); },
+              function () { refresh(); toast('سوال حذف شد.'); },
+              function (err) { toast(errText(err, 'حذف انجام نشد.')); });
+          }
+        });
+        break;
+      }
+      case 'set-correct': {
+        var qid = a.dataset.qid, oid = a.dataset.oid;
+        runTask(function () { return rpc('set_question_correct', { p_token: token, p_id: qid, p_option_id: oid }).then(function () { return pull(); }); },
+          function () { refreshKeepDrafts(); toast('گزینه صحیح ذخیره شد.'); },
+          function (err) { toast(errText(err, 'ذخیره انجام نشد.')); });
+        break;
+      }
+      case 'print-exam-results': printExamResults(); break;
+      case 'clear-all-exams': {
+        openConfirm({ title: 'پاک کردن همه', icon: 'trash', danger: true, text: 'همه سوال‌های آزمون حذف شود؟', confirmText: 'پاک کردن',
+          onConfirm: function () {
+            // delete each exam question
+            var ids = examQuestions().map(function (q) { return q.id; });
+            var chain = Promise.resolve();
+            ids.forEach(function (id) {
+              chain = chain.then(function () { return rpc('delete_question', { p_token: token, p_id: id }); });
+            });
+            chain.then(function () { return pull(); }).then(function () { refresh(); toast('پاک شد.'); });
+          }
+        });
+        break;
+      }
       case 'toggle-quick': {
         var qc = $('#quickCard');
         if (!qc) break;
@@ -3034,6 +3620,7 @@
     }
     if (t.matches('[data-qset]')) { handleQSetToggle(t.dataset.qset, t.checked); return; }
     if (t.matches('[data-scope]')) { handleScopeChange(t); return; }
+    if (t.matches('[data-mscope]')) { handleScopeChange(t); return; }
     if ((t.type === 'radio' || t.type === 'checkbox') && t.closest('#surveyForm')) handleSurveyChange(t);
   });
 
@@ -3045,6 +3632,7 @@
     else if (form.id === 'registerForm') { e.preventDefault(); handleRegister(); }
     else if (form.id === 'forgotForm') { e.preventDefault(); handleForgot(); }
     else if (form.id === 'surveyForm') { e.preventDefault(); handleSurveySubmit(form); }
+    else if (form.id === 'examForm') { e.preventDefault(); handleExamSubmit(form); }
     else if (form.id === 'accountForm') { e.preventDefault(); handleAccountSave(); }
     else if (form.id === 'supportForm') { e.preventDefault(); handleSupportSend(); }
     else if (form.id === 'chatForm') { e.preventDefault(); handleChatSend(); }

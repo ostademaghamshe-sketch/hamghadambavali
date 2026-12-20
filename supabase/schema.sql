@@ -61,6 +61,19 @@ create table if not exists public.votes (
 create index if not exists votes_user_idx on public.votes (user_id);
 create index if not exists votes_question_idx on public.votes (question_id);
 
+-- کدهای تأیید پیامکی (ثبت‌نام و بازیابی رمز). کد به صورت هش نگه‌داری می‌شود.
+create table if not exists public.otp_codes (
+  id bigserial primary key,
+  phone text not null,
+  purpose text not null check (purpose in ('register', 'reset')),
+  code_hash text not null,
+  attempts int not null default 0,
+  used boolean not null default false,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default now() + interval '5 minutes'
+);
+create index if not exists otp_codes_phone_idx on public.otp_codes (phone, purpose, created_at desc);
+
 create table if not exists public.messages (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.users(id) on delete cascade,
@@ -89,9 +102,10 @@ alter table public.messages enable row level security;
 alter table public.sessions enable row level security;
 alter table public.survey_settings enable row level security;
 alter table public.votes enable row level security;
+alter table public.otp_codes enable row level security;
 
-revoke all on table public.users, public.questions, public.options, public.stats, public.messages, public.sessions, public.survey_settings, public.votes from anon, authenticated;
-revoke all on sequence public.questions_ord_seq, public.messages_ord_seq from anon, authenticated;
+revoke all on table public.users, public.questions, public.options, public.stats, public.messages, public.sessions, public.survey_settings, public.votes, public.otp_codes from anon, authenticated;
+revoke all on sequence public.questions_ord_seq, public.messages_ord_seq, public.otp_codes_id_seq from anon, authenticated;
 
 -- ---------- 3) توابع کمکی داخلی ----------
 
@@ -254,6 +268,52 @@ begin
   return v_user;
 end $$;
 
+-- بررسی کد تأیید پیامکی: آخرین کد استفاده‌نشده‌ی همان شماره و هدف را می‌سنجد.
+-- برمی‌گرداند: {"ok": true} یا {"ok": false, "error": "otp_invalid|otp_expired|otp_too_many_tries", "left": تعداد تلاش باقی‌مانده}
+-- کد درست را مصرف‌شده می‌کند. (خطا برنمی‌گرداند تا شمارش تلاش‌های اشتباه پاک نشود.)
+create or replace function public._check_otp(p_phone text, p_purpose text, p_code text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_row public.otp_codes;
+  v_code text;
+begin
+  v_code := btrim(translate(coalesce(p_code, ''), '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', '01234567890123456789'));
+
+  select * into v_row
+  from public.otp_codes
+  where phone = p_phone and purpose = p_purpose and not used
+  order by created_at desc
+  limit 1
+  for update;
+
+  if v_row.id is null then
+    return jsonb_build_object('ok', false, 'error', 'otp_invalid', 'left', 0);
+  end if;
+  if v_row.expires_at < now() then
+    update public.otp_codes set used = true where id = v_row.id;
+    return jsonb_build_object('ok', false, 'error', 'otp_expired', 'left', 0);
+  end if;
+  if v_row.attempts >= 5 then
+    update public.otp_codes set used = true where id = v_row.id;
+    return jsonb_build_object('ok', false, 'error', 'otp_too_many_tries', 'left', 0);
+  end if;
+  if v_code !~ '^[0-9]{5}$' or not public._check_pass(v_code, v_row.code_hash) then
+    update public.otp_codes set attempts = attempts + 1 where id = v_row.id;
+    if v_row.attempts + 1 >= 5 then
+      update public.otp_codes set used = true where id = v_row.id;
+      return jsonb_build_object('ok', false, 'error', 'otp_too_many_tries', 'left', 0);
+    end if;
+    return jsonb_build_object('ok', false, 'error', 'otp_invalid', 'left', 4 - v_row.attempts);
+  end if;
+
+  update public.otp_codes set used = true where id = v_row.id;
+  return jsonb_build_object('ok', true);
+end $$;
+
 -- ---------- 4) توابع اصلی برنامه (RPC) ----------
 
 -- خواندن همه داده‌های لازم برای صفحه‌ها
@@ -373,8 +433,59 @@ begin
   );
 end $$;
 
--- ثبت نام کاربر جدید
-create or replace function public.register_user(p_name text, p_phone text, p_pass text)
+-- ساخت کد تأیید پیامکی (فقط برای Edge Function با کلید service_role)
+-- هدف: register برای ثبت‌نام، reset برای بازیابی رمز. کد ۵ رقمی را برمی‌گرداند.
+create or replace function public.otp_request(p_phone text, p_purpose text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_phone text;
+  v_purpose text;
+  v_code text;
+begin
+  v_phone := public._norm_phone(p_phone);
+  if v_phone !~ '^09[0-9]{9}$' then
+    raise exception 'invalid_phone';
+  end if;
+
+  v_purpose := lower(btrim(coalesce(p_purpose, '')));
+  if v_purpose not in ('register', 'reset') then
+    raise exception 'invalid_purpose';
+  end if;
+
+  if v_purpose = 'register' and exists (select 1 from public.users where phone = v_phone) then
+    raise exception 'phone_taken';
+  end if;
+  if v_purpose = 'reset' and not exists (select 1 from public.users where phone = v_phone) then
+    raise exception 'phone_not_found';
+  end if;
+
+  -- فاصله‌ی حداقلی بین دو پیامک برای یک شماره
+  if exists (select 1 from public.otp_codes where phone = v_phone and created_at > now() - interval '60 seconds') then
+    raise exception 'otp_cooldown';
+  end if;
+  -- حداکثر ۵ پیامک در ۱۰ دقیقه برای یک شماره
+  if (select count(*) from public.otp_codes where phone = v_phone and created_at > now() - interval '10 minutes') >= 5 then
+    raise exception 'otp_rate_limited';
+  end if;
+
+  -- کدهای قبلی همان هدف باطل می‌شوند و کدهای خیلی قدیمی پاک می‌شوند
+  update public.otp_codes set used = true
+  where phone = v_phone and purpose = v_purpose and not used;
+  delete from public.otp_codes where created_at < now() - interval '1 day';
+
+  v_code := (10000 + floor(random() * 90000)::int)::text;
+  insert into public.otp_codes (phone, purpose, code_hash)
+  values (v_phone, v_purpose, public._hash_pass(v_code, public._new_salt()));
+
+  return jsonb_build_object('code', v_code, 'phone', v_phone);
+end $$;
+
+-- ثبت نام کاربر جدید با کد تأیید پیامکی
+create or replace function public.register_user_otp(p_name text, p_phone text, p_pass text, p_code text)
 returns jsonb
 language plpgsql
 security definer
@@ -385,6 +496,7 @@ declare
   v_phone text;
   v_user public.users;
   v_token text;
+  v_otp jsonb;
 begin
   v_name := public._norm_name(p_name);
   if v_name = '' then
@@ -407,6 +519,11 @@ begin
     raise exception 'phone_taken';
   end if;
 
+  v_otp := public._check_otp(v_phone, 'register', p_code);
+  if not (v_otp->>'ok')::boolean then
+    return jsonb_build_object('ok', false, 'error', v_otp->>'error', 'left', coalesce((v_otp->>'left')::int, 0));
+  end if;
+
   insert into public.users (name, phone, pass_hash, role)
   values (v_name, v_phone, public._hash_pass(p_pass, public._new_salt()), 'user')
   returning * into v_user;
@@ -415,11 +532,54 @@ begin
   v_token := public._new_token();
   insert into public.sessions (token, user_id) values (v_token, v_user.id);
 
-  return jsonb_build_object('token', v_token, 'user', public._user_json(v_user));
+  return jsonb_build_object('ok', true, 'token', v_token, 'user', public._user_json(v_user));
 exception
   when unique_violation then
     raise exception 'phone_taken';
 end $$;
+
+-- بازیابی رمز با کد تأیید پیامکی
+create or replace function public.reset_password_otp(p_phone text, p_code text, p_pass text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_phone text;
+  v_user public.users;
+  v_otp jsonb;
+begin
+  v_phone := public._norm_phone(p_phone);
+  if v_phone !~ '^09[0-9]{9}$' then
+    raise exception 'invalid_phone';
+  end if;
+
+  if p_pass is null or length(p_pass) < 6 then
+    raise exception 'short_pass';
+  end if;
+
+  select * into v_user from public.users where phone = v_phone;
+  if v_user.id is null then
+    raise exception 'phone_not_found';
+  end if;
+
+  v_otp := public._check_otp(v_phone, 'reset', p_code);
+  if not (v_otp->>'ok')::boolean then
+    return jsonb_build_object('ok', false, 'error', v_otp->>'error', 'left', coalesce((v_otp->>'left')::int, 0));
+  end if;
+
+  update public.users
+  set pass_hash = public._hash_pass(p_pass, public._new_salt())
+  where id = v_user.id;
+
+  delete from public.sessions where user_id = v_user.id;
+
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- تابع قدیمی ثبت نام بدون کد دیگر استفاده نمی‌شود و حذف می‌شود
+drop function if exists public.register_user(text, text, text);
 
 -- ورود با شماره تلفن و رمز عبور
 create or replace function public.login_user(p_phone text, p_pass text)
@@ -854,9 +1014,12 @@ revoke all on function public._user_json(public.users) from public, anon, authen
 revoke all on function public._auth(text) from public, anon, authenticated;
 revoke all on function public._require_login(text) from public, anon, authenticated;
 revoke all on function public._require_admin(text) from public, anon, authenticated;
+revoke all on function public._check_otp(text, text, text) from public, anon, authenticated;
 
 revoke all on function public.app_state(text) from public, anon, authenticated;
-revoke all on function public.register_user(text, text, text) from public, anon, authenticated;
+revoke all on function public.otp_request(text, text) from public, anon, authenticated;
+revoke all on function public.register_user_otp(text, text, text, text) from public, anon, authenticated;
+revoke all on function public.reset_password_otp(text, text, text) from public, anon, authenticated;
 revoke all on function public.login_user(text, text) from public, anon, authenticated;
 revoke all on function public.logout_user(text) from public, anon, authenticated;
 revoke all on function public.update_account(text, text, text, text) from public, anon, authenticated;
@@ -873,7 +1036,9 @@ revoke all on function public.admin_delete_conversations(text, jsonb) from publi
 revoke all on function public.admin_delete_user(text, text) from public, anon, authenticated;
 
 grant execute on function public.app_state(text) to anon, authenticated;
-grant execute on function public.register_user(text, text, text) to anon, authenticated;
+grant execute on function public.otp_request(text, text) to service_role;
+grant execute on function public.register_user_otp(text, text, text, text) to anon, authenticated;
+grant execute on function public.reset_password_otp(text, text, text) to anon, authenticated;
 grant execute on function public.login_user(text, text) to anon, authenticated;
 grant execute on function public.logout_user(text) to anon, authenticated;
 grant execute on function public.update_account(text, text, text, text) to anon, authenticated;

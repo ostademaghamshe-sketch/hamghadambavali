@@ -234,7 +234,16 @@
   .auth-tab.active { background: var(--gold-grad); color: var(--on-gold); box-shadow: 0 6px 14px rgba(185, 140, 35, .28); }
   .auth-form { text-align: right; display: none; }
   .auth-screen[data-tab="login"] .auth-form[data-form="login"],
-  .auth-screen[data-tab="register"] .auth-form[data-form="register"] { display: block; animation: fadeUp .32s ease both; }
+  .auth-screen[data-tab="register"] .auth-form[data-form="register"],
+  .auth-screen[data-tab="forgot"] .auth-form[data-form="forgot"] { display: block; animation: fadeUp .32s ease both; }
+  .auth-step[hidden] { display: none !important; }
+  .auth-hint { font-size: 13px; line-height: 2; color: var(--muted); margin: 2px 0 10px; }
+  .auth-hint b { color: var(--text); direction: ltr; unicode-bidi: embed; }
+  .auth-link { display: inline-block; margin-top: 10px; padding: 4px 6px; border: 0; background: transparent; color: var(--gold-deep); font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; }
+  .auth-link:hover { text-decoration: underline; }
+  .auth-link:disabled { opacity: .55; cursor: default; text-decoration: none; }
+  .auth-link-row { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+  .code-input { direction: ltr; text-align: center; letter-spacing: 6px; font-weight: 800; font-size: 19px; }
   .auth-form .btn { width: 100%; margin-top: 16px; padding: 12px; font-size: 15.5px; }
   .auth-note { margin-top: 14px; font-size: 12px; color: var(--muted); line-height: 1.9; }
   .setup-notice { margin: 6px 0 4px; padding: 14px 16px; border-radius: 16px; text-align: right; font-size: 13px; line-height: 2; color: var(--text); background: var(--gold-light); border: 1px solid var(--line); }
@@ -791,23 +800,70 @@
       </div>
       <p class="form-error" id="loginErr"></p>
       <button type="submit" class="btn btn-gold"><i class="ico-slot" data-ico="arrowLeft"></i> ورود به سایت</button>
+      <button type="button" class="auth-link" data-action="auth-forgot">رمز عبور را فراموش کردم؟</button>
     </form>
 
     <form id="registerForm" class="auth-form" data-form="register" novalidate autocomplete="off">
-      <label class="label" for="regName">نام و نام خانوادگی</label>
-      <input type="text" id="regName" class="input" placeholder="مثلاً علی رضایی" autocomplete="name">
-      <p class="field-error" id="regNameErr"></p>
-      <label class="label" for="regPhone">شماره تلفن</label>
-      <input type="tel" id="regPhone" class="input" placeholder="مثلاً ۰۹۱۲۳۴۵۶۷۸۹" inputmode="numeric" autocomplete="tel">
-      <p class="field-error" id="regPhoneErr"></p>
-      <label class="label" for="regPass">رمز عبور</label>
-      <div class="pass-wrap">
-        <input type="password" id="regPass" class="input" placeholder="حداقل ۶ کاراکتر" autocomplete="new-password">
-        <button type="button" class="icon-btn pass-toggle" data-action="toggle-pass" data-target="regPass" aria-label="نمایش رمز عبور" title="نمایش رمز عبور" aria-pressed="false"><i class="ico-slot" data-ico="eye"></i></button>
+      <div class="auth-step" id="regStep1">
+        <label class="label" for="regName">نام و نام خانوادگی</label>
+        <input type="text" id="regName" class="input" placeholder="مثلاً علی رضایی" autocomplete="name">
+        <p class="field-error" id="regNameErr"></p>
+        <label class="label" for="regPhone">شماره تلفن</label>
+        <input type="tel" id="regPhone" class="input" placeholder="مثلاً ۰۹۱۲۳۴۵۶۷۸۹" inputmode="numeric" autocomplete="tel">
+        <p class="field-error" id="regPhoneErr"></p>
+        <label class="label" for="regPass">رمز عبور</label>
+        <div class="pass-wrap">
+          <input type="password" id="regPass" class="input" placeholder="حداقل ۶ کاراکتر" autocomplete="new-password">
+          <button type="button" class="icon-btn pass-toggle" data-action="toggle-pass" data-target="regPass" aria-label="نمایش رمز عبور" title="نمایش رمز عبور" aria-pressed="false"><i class="ico-slot" data-ico="eye"></i></button>
+        </div>
+        <p class="field-error" id="regPassErr"></p>
+        <p class="form-error" id="regErr"></p>
+        <button type="submit" class="btn btn-gold"><i class="ico-slot" data-ico="arrowLeft"></i> ارسال کد تأیید</button>
       </div>
-      <p class="field-error" id="regPassErr"></p>
-      <p class="form-error" id="regErr"></p>
-      <button type="submit" class="btn btn-gold"><i class="ico-slot" data-ico="user"></i> ثبت نام و ورود</button>
+      <div class="auth-step" id="regStep2" hidden>
+        <p class="auth-hint">کد تأیید ۵ رقمی به شماره <b id="regStepPhone"></b> پیامک شد. کد را وارد کنید.</p>
+        <label class="label" for="regCode">کد تأیید</label>
+        <input type="text" id="regCode" class="input code-input" placeholder="۱۲۳۴۵" inputmode="numeric" maxlength="5" autocomplete="one-time-code">
+        <p class="field-error" id="regCodeErr"></p>
+        <p class="form-error" id="regErr2"></p>
+        <button type="submit" class="btn btn-gold"><i class="ico-slot" data-ico="check"></i> تأیید و ثبت نام</button>
+        <div class="auth-link-row">
+          <button type="button" class="auth-link" id="regResend" data-action="otp-resend" data-kind="reg">ارسال دوباره کد</button>
+          <button type="button" class="auth-link" data-action="otp-back" data-kind="reg">ویرایش اطلاعات</button>
+        </div>
+      </div>
+    </form>
+
+    <form id="forgotForm" class="auth-form" data-form="forgot" novalidate autocomplete="off">
+      <div class="auth-step" id="fgStep1">
+        <p class="auth-hint">شماره تلفن حسابتان را وارد کنید تا کد تأیید برایتان پیامک شود.</p>
+        <label class="label" for="fgPhone">شماره تلفن</label>
+        <input type="tel" id="fgPhone" class="input" placeholder="مثلاً ۰۹۱۲۳۴۵۶۷۸۹" inputmode="numeric" autocomplete="tel">
+        <p class="field-error" id="fgPhoneErr"></p>
+        <p class="form-error" id="fgErr"></p>
+        <button type="submit" class="btn btn-gold"><i class="ico-slot" data-ico="arrowLeft"></i> ارسال کد تأیید</button>
+        <div class="auth-link-row">
+          <button type="button" class="auth-link" data-action="auth-tab" data-tab="login">بازگشت به ورود</button>
+        </div>
+      </div>
+      <div class="auth-step" id="fgStep2" hidden>
+        <p class="auth-hint">کد تأیید ۵ رقمی به شماره <b id="fgStepPhone"></b> پیامک شد.</p>
+        <label class="label" for="fgCode">کد تأیید</label>
+        <input type="text" id="fgCode" class="input code-input" placeholder="۱۲۳۴۵" inputmode="numeric" maxlength="5" autocomplete="one-time-code">
+        <p class="field-error" id="fgCodeErr"></p>
+        <label class="label" for="fgPass">رمز عبور جدید</label>
+        <div class="pass-wrap">
+          <input type="password" id="fgPass" class="input" placeholder="حداقل ۶ کاراکتر" autocomplete="new-password">
+          <button type="button" class="icon-btn pass-toggle" data-action="toggle-pass" data-target="fgPass" aria-label="نمایش رمز عبور" title="نمایش رمز عبور" aria-pressed="false"><i class="ico-slot" data-ico="eye"></i></button>
+        </div>
+        <p class="field-error" id="fgPassErr"></p>
+        <p class="form-error" id="fgErr2"></p>
+        <button type="submit" class="btn btn-gold"><i class="ico-slot" data-ico="check"></i> تغییر رمز عبور</button>
+        <div class="auth-link-row">
+          <button type="button" class="auth-link" id="fgResend" data-action="otp-resend" data-kind="forgot">ارسال دوباره کد</button>
+          <button type="button" class="auth-link" data-action="otp-back" data-kind="forgot">ویرایش شماره</button>
+        </div>
+      </div>
     </form>
 
     <p class="auth-note">اطلاعات حساب، نظرسنجی‌ها و پیام‌ها روی سرور ذخیره می‌شود؛ در همه دستگاه‌ها و مرورگرها در دسترس است.</p>
@@ -985,6 +1041,15 @@
     short_pass: 'رمز عبور باید حداقل ۶ کاراکتر باشد.',
     phone_taken: 'این شماره تلفن قبلاً ثبت نام کرده است. از تب «ورود» وارد شوید.',
     phone_in_use: 'این شماره تلفن برای حساب دیگری ثبت شده است.',
+    phone_not_found: 'حسابی با این شماره تلفن پیدا نشد.',
+    need_code: 'کد تأیید ۵ رقمی را وارد کنید.',
+    otp_invalid: 'کد تأیید درست نیست. دوباره بررسی کنید.',
+    otp_expired: 'زمان کد تأیید تمام شد. کد جدید بگیرید.',
+    otp_too_many_tries: 'تعداد تلاش‌های اشتباه زیاد شد. کد جدید بگیرید.',
+    otp_cooldown: 'کد قبلی همین چند لحظه پیش فرستاده شد. کمی بعد دوباره تلاش کنید.',
+    otp_rate_limited: 'تعداد درخواست کد زیاد بود. چند دقیقه دیگر دوباره تلاش کنید.',
+    otp_unavailable: 'ارسال پیامک در حال حاضر انجام نشد. لطفاً کمی بعد دوباره تلاش کنید.',
+    invalid_purpose: 'درخواست نامعتبر است. صفحه را دوباره باز کنید.',
     bad_credentials: 'شماره تلفن یا رمز عبور درست نیست.',
     not_logged_in: 'نشست شما به پایان رسیده است. لطفاً دوباره وارد شوید.',
     not_admin: 'فقط مدیر سایت به این بخش دسترسی دارد.',
@@ -1376,13 +1441,106 @@
   function closeModal() { modalCb = null; var r = $('#modalRoot'); if (r) r.innerHTML = ''; }
 
   /* ---------- auth ---------- */
+  /* کد تأیید پیامکی: ثبت‌نام و بازیابی رمز */
+  var otpState = {
+    reg: { phone: '', step: 1, timer: null, left: 0 },
+    forgot: { phone: '', step: 1, timer: null, left: 0 }
+  };
+  function showAuthErr(el, msg) { if (el) { el.textContent = msg || ''; el.classList.toggle('show', !!msg); } }
+  function otpErrEl(kind) {
+    if (kind === 'reg') return document.getElementById(otpState.reg.step === 2 ? 'regErr2' : 'regErr');
+    return document.getElementById(otpState.forgot.step === 2 ? 'fgErr2' : 'fgErr');
+  }
+  function invokeOtp(purpose, phone) {
+    if (!sb || typeof sb.functions.invoke !== 'function') return Promise.reject(new Error('otp_unavailable'));
+    return sb.functions.invoke('send-otp', { body: { purpose: purpose, phone: phone } }).then(function (res) {
+      var data = (res && res.data) || {};
+      if (res && res.error) throw new Error((data && data.error) || 'otp_unavailable');
+      if (data.ok === true) return data;
+      throw new Error((data && data.error) || 'otp_unavailable');
+    });
+  }
+  function startOtpTimer(kind) {
+    var st = otpState[kind];
+    var btn = document.getElementById(kind === 'reg' ? 'regResend' : 'fgResend');
+    if (!st || !btn) return;
+    if (st.timer) clearInterval(st.timer);
+    st.left = 60;
+    function paint() {
+      if (st.left > 0) {
+        btn.disabled = true;
+        btn.textContent = 'ارسال دوباره کد (' + faDigits(st.left) + ')';
+        st.left--;
+      } else {
+        btn.disabled = false;
+        btn.textContent = 'ارسال دوباره کد';
+        if (st.timer) { clearInterval(st.timer); st.timer = null; }
+      }
+    }
+    paint();
+    st.timer = setInterval(paint, 1000);
+  }
+  function stopOtpTimer(kind) {
+    var st = otpState[kind];
+    if (!st) return;
+    if (st.timer) { clearInterval(st.timer); st.timer = null; }
+    st.left = 0;
+    var btn = document.getElementById(kind === 'reg' ? 'regResend' : 'fgResend');
+    if (btn) { btn.disabled = false; btn.textContent = 'ارسال دوباره کد'; }
+  }
+  function resetOtpForm(kind) {
+    var st = otpState[kind];
+    if (!st) return;
+    stopOtpTimer(kind);
+    st.phone = ''; st.step = 1;
+    var p = kind === 'reg' ? 'reg' : 'fg';
+    var s1 = document.getElementById(p + 'Step1'), s2 = document.getElementById(p + 'Step2');
+    if (s1) s1.hidden = false;
+    if (s2) s2.hidden = true;
+    [p + 'Code', p + 'Phone', p + 'Pass'].forEach(clearFieldErr);
+    ['Err', 'Err2', 'CodeErr'].forEach(function (suf) {
+      var el = document.getElementById(p + suf);
+      if (el) { el.textContent = ''; el.classList.remove('show'); }
+    });
+    var old = document.getElementById(p + 'Pass'); if (old && old.type === 'text') setPassVisible(p + 'Pass', false);
+  }
+  function showOtpStep(kind, phone) {
+    var st = otpState[kind];
+    var p = kind === 'reg' ? 'reg' : 'fg';
+    st.phone = phone; st.step = 2;
+    var s1 = document.getElementById(p + 'Step1'), s2 = document.getElementById(p + 'Step2');
+    if (s1) s1.hidden = true;
+    if (s2) s2.hidden = false;
+    var ph = document.getElementById(p + 'StepPhone');
+    if (ph) ph.textContent = faDigits(phone);
+    var code = document.getElementById(p + 'Code');
+    if (code) { code.value = ''; try { code.focus(); } catch (e) {} }
+  }
+  function handleOtpResend(kind) {
+    var st = otpState[kind];
+    if (!st || !st.phone || st.left > 0) return;
+    var errEl = otpErrEl(kind);
+    showAuthErr(errEl, '');
+    runTask(function () { return invokeOtp(kind === 'reg' ? 'register' : 'reset', st.phone); }, function () {
+      startOtpTimer(kind);
+      toast('کد تأیید دوباره فرستاده شد.');
+    }, function (e) {
+      showAuthErr(errEl, errText(e, ERR_TEXT.otp_unavailable));
+    });
+  }
+  function handleOtpBack(kind) {
+    resetOtpForm(kind);
+    var first = document.getElementById(kind === 'reg' ? 'regPhone' : 'fgPhone');
+    if (first) { try { first.focus(); } catch (e) {} }
+  }
   function setAuthTab(tab) {
     var scr = $('#authScreen');
     if (!scr) return;
-    var t = tab === 'register' ? 'register' : 'login';
+    var t = (tab === 'register' || tab === 'forgot') ? tab : 'login';
+    if (scr.getAttribute('data-tab') !== t) { resetOtpForm('reg'); resetOtpForm('forgot'); }
     scr.setAttribute('data-tab', t);
     $$('.auth-tab', scr).forEach(function (b) { b.classList.toggle('active', b.dataset.tab === t); });
-    ['loginErr', 'regErr'].forEach(function (id) { var el = document.getElementById(id); if (el) { el.textContent = ''; el.classList.remove('show'); } });
+    ['loginErr', 'regErr', 'regErr2', 'fgErr', 'fgErr2'].forEach(function (id) { var el = document.getElementById(id); if (el) { el.textContent = ''; el.classList.remove('show'); } });
   }
   function fieldErr(inputId, msg) {
     var i = document.getElementById(inputId);
@@ -1401,11 +1559,12 @@
     if (app) app.classList.toggle('hidden', !logged);
     if (!logged) {
       setAuthTab('login');
-      ['regName', 'regPhone', 'regPass', 'loginPass'].forEach(function (id) {
+      resetOtpForm('reg'); resetOtpForm('forgot');
+      ['regName', 'regPhone', 'regPass', 'loginPass', 'fgPhone', 'fgPass', 'fgCode', 'regCode'].forEach(function (id) {
         var el = document.getElementById(id); if (el) el.value = '';
         clearFieldErr(id);
       });
-      ['loginPass', 'regPass', 'accPass'].forEach(function (id) { setPassVisible(id, false); });
+      ['loginPass', 'regPass', 'fgPass', 'accPass'].forEach(function (id) { setPassVisible(id, false); });
       ['loginPhone', 'loginPass'].forEach(function (id) { var el = document.getElementById(id); if (el) el.classList.remove('invalid'); });
       var le = $('#loginErr'); if (le) { le.textContent = ''; le.classList.remove('show'); }
       window.scrollTo(0, 0);
@@ -1506,7 +1665,39 @@
     });
   }
   function handleRegister() {
-    var re = $('#regErr'); re.textContent = ''; re.classList.remove('show');
+    var st = otpState.reg;
+    var step2 = document.getElementById('regStep2');
+    if (step2 && !step2.hidden && st.step === 2) {
+      clearFieldErr('regCode');
+      showAuthErr($('#regErr2'), '');
+      var code = toEnDigits($('#regCode').value).replace(/\D/g, '');
+      if (!/^\d{5}$/.test(code)) { fieldErr('regCode', ERR_TEXT.need_code); return; }
+      runTask(function () {
+        return rpc('register_user_otp', {
+          p_name: normalizeName($('#regName').value),
+          p_phone: st.phone,
+          p_pass: $('#regPass').value,
+          p_code: code
+        }).then(function (data) {
+          if (!data || !data.ok) throw new Error((data && data.error) || 'generic');
+          if (!data.token || !data.user) throw new Error('generic');
+          return afterAuth(data).then(function () { return data; });
+        });
+      }, function (data) {
+        ['regName', 'regPhone', 'regPass'].forEach(function (id) { var el = document.getElementById(id); if (el) el.value = ''; });
+        resetOtpForm('reg');
+        setAuthTab('login');
+        var lp = document.getElementById('loginPhone'); if (lp) lp.value = data.user.phone;
+        toast('ثبت نام با موفقیت انجام شد. خوش آمدید، ' + data.user.name + '!');
+      }, function (e) {
+        var k = errKey(e);
+        if (k === 'otp_invalid') fieldErr('regCode', errText(e));
+        else if (k === 'phone_taken') fieldErr('regPhone', ERR_TEXT.phone_taken);
+        else showAuthErr($('#regErr2'), errText(e, 'ثبت نام انجام نشد. دوباره تلاش کنید.'));
+      });
+      return;
+    }
+    var re = $('#regErr'); showAuthErr(re, '');
     ['regName', 'regPhone', 'regPass'].forEach(clearFieldErr);
     var name = normalizeName($('#regName').value);
     if (!name) { fieldErr('regName', 'نام و نام خانوادگی را وارد کنید.'); return; }
@@ -1517,22 +1708,62 @@
     var pass = $('#regPass').value;
     if (!pass) { fieldErr('regPass', 'رمز عبور را وارد کنید.'); return; }
     if (pass.length < 6) { fieldErr('regPass', 'رمز عبور باید حداقل ۶ کاراکتر باشد.'); return; }
-    runTask(function () {
-      return rpc('register_user', { p_name: name, p_phone: phone, p_pass: pass }).then(function (data) {
-        if (!data || !data.token || !data.user) throw new Error('generic');
-        return afterAuth(data).then(function () { return data; });
-      });
-    }, function (data) {
-      $('#regName').value = ''; $('#regPhone').value = ''; $('#regPass').value = '';
-      $('#loginPhone').value = data.user.phone;
-      toast('ثبت نام با موفقیت انجام شد. خوش آمدید، ' + data.user.name + '!');
+    runTask(function () { return invokeOtp('register', phone); }, function () {
+      showOtpStep('reg', phone);
+      startOtpTimer('reg');
+      toast('کد تأیید به شماره ' + faDigits(phone) + ' پیامک شد.');
     }, function (e) {
       var k = errKey(e);
-      if (k === 'invalid_name') fieldErr('regName', ERR_TEXT.invalid_name);
+      if (k === 'phone_taken') fieldErr('regPhone', ERR_TEXT.phone_taken);
       else if (k === 'invalid_phone') fieldErr('regPhone', ERR_TEXT.invalid_phone);
-      else if (k === 'short_pass') fieldErr('regPass', ERR_TEXT.short_pass);
-      else if (k === 'phone_taken') fieldErr('regPhone', ERR_TEXT.phone_taken);
-      else { re.textContent = errText(e, 'ثبت نام انجام نشد. دوباره تلاش کنید.'); re.classList.add('show'); }
+      else showAuthErr(re, errText(e, 'ارسال کد تأیید انجام نشد. دوباره تلاش کنید.'));
+    });
+  }
+  function handleForgot() {
+    var st = otpState.forgot;
+    var step2 = document.getElementById('fgStep2');
+    if (step2 && !step2.hidden && st.step === 2) {
+      clearFieldErr('fgCode'); clearFieldErr('fgPass');
+      showAuthErr($('#fgErr2'), '');
+      var code = toEnDigits($('#fgCode').value).replace(/\D/g, '');
+      if (!/^\d{5}$/.test(code)) { fieldErr('fgCode', ERR_TEXT.need_code); return; }
+      var pass = $('#fgPass').value;
+      if (!pass) { fieldErr('fgPass', 'رمز عبور جدید را وارد کنید.'); return; }
+      if (pass.length < 6) { fieldErr('fgPass', ERR_TEXT.short_pass); return; }
+      var phone = st.phone;
+      runTask(function () {
+        return rpc('reset_password_otp', { p_phone: phone, p_code: code, p_pass: pass }).then(function (data) {
+          if (!data || !data.ok) throw new Error((data && data.error) || 'generic');
+          return data;
+        });
+      }, function () {
+        resetOtpForm('forgot');
+        setAuthTab('login');
+        var lp = document.getElementById('loginPhone'); if (lp) lp.value = phone;
+        var lpass = document.getElementById('loginPass'); if (lpass) { try { lpass.focus(); } catch (e) {} }
+        toast('رمز عبور تغییر کرد. حالا با رمز جدید وارد شوید.');
+      }, function (e) {
+        var k = errKey(e);
+        if (k === 'otp_invalid') fieldErr('fgCode', errText(e));
+        else if (k === 'short_pass') fieldErr('fgPass', ERR_TEXT.short_pass);
+        else showAuthErr($('#fgErr2'), errText(e, 'تغییر رمز انجام نشد. دوباره تلاش کنید.'));
+      });
+      return;
+    }
+    var fe = $('#fgErr'); showAuthErr(fe, '');
+    clearFieldErr('fgPhone');
+    var ph = normalizePhone($('#fgPhone').value);
+    if (!ph) { fieldErr('fgPhone', 'شماره تلفن را وارد کنید.'); return; }
+    if (!PHONE_RE.test(ph)) { fieldErr('fgPhone', PHONE_ERR); return; }
+    runTask(function () { return invokeOtp('reset', ph); }, function () {
+      showOtpStep('forgot', ph);
+      startOtpTimer('forgot');
+      toast('کد تأیید به شماره ' + faDigits(ph) + ' پیامک شد.');
+    }, function (e) {
+      var k = errKey(e);
+      if (k === 'phone_not_found') fieldErr('fgPhone', ERR_TEXT.phone_not_found);
+      else if (k === 'invalid_phone') fieldErr('fgPhone', ERR_TEXT.invalid_phone);
+      else showAuthErr(fe, errText(e, 'ارسال کد تأیید انجام نشد. دوباره تلاش کنید.'));
     });
   }
 
@@ -2563,7 +2794,12 @@
 
     if (!currentUser) {
       var at = t.closest('[data-action="auth-tab"]');
-      if (at) setAuthTab(at.dataset.tab);
+      if (at) { setAuthTab(at.dataset.tab); return; }
+      if (t.closest('[data-action="auth-forgot"]')) { setAuthTab('forgot'); return; }
+      var orb = t.closest('[data-action="otp-resend"]');
+      if (orb) { handleOtpResend(orb.dataset.kind === 'reg' ? 'reg' : 'forgot'); return; }
+      var obk = t.closest('[data-action="otp-back"]');
+      if (obk) { handleOtpBack(obk.dataset.kind === 'reg' ? 'reg' : 'forgot'); return; }
       return;
     }
 
@@ -2749,6 +2985,7 @@
     if (!form || !form.id || !form.closest) return;
     if (form.id === 'loginForm') { e.preventDefault(); handleLogin(); }
     else if (form.id === 'registerForm') { e.preventDefault(); handleRegister(); }
+    else if (form.id === 'forgotForm') { e.preventDefault(); handleForgot(); }
     else if (form.id === 'surveyForm') { e.preventDefault(); handleSurveySubmit(form); }
     else if (form.id === 'accountForm') { e.preventDefault(); handleAccountSave(); }
     else if (form.id === 'supportForm') { e.preventDefault(); handleSupportSend(); }

@@ -642,6 +642,59 @@
   }
   .quick-input { min-height: 160px; resize: vertical; line-height: 1.9; }
 
+  /* ---------- question settings (admin) ---------- */
+  .form-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+  .form-head h3 { font-size: 16px; font-weight: 800; display: inline-flex; align-items: center; gap: 8px; }
+  .form-head h3 .ico { color: var(--gold); }
+  .qset-card { margin-top: 18px; position: relative; z-index: 35; }
+  .qset-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 2px; }
+  .qset-head h3 { font-size: 16px; font-weight: 800; display: inline-flex; align-items: center; gap: 8px; }
+  .qset-head h3 .ico { color: var(--gold); }
+  .qset-rows { display: flex; flex-direction: column; margin-top: 4px; }
+  .qset-rows .setting-row { padding: 11px 0; }
+  .qset-scope { margin-top: 4px; padding-top: 12px; border-top: 1px dashed var(--line); }
+  .qset-scope .label { margin: 0 0 8px; }
+  .scope-box { position: relative; }
+  .scope-btn {
+    width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 14px; border-radius: 14px; border: 1.5px solid var(--line);
+    background: var(--input-bg); color: var(--ink); font-size: 14px; font-weight: 600; text-align: right;
+    transition: border-color .2s ease;
+  }
+  .scope-btn:hover { border-color: var(--gold); }
+  .scope-btn .ico { width: 17px; height: 17px; color: var(--gold-deep); transition: transform .2s ease; }
+  .scope-box.open .scope-btn { border-color: var(--gold); }
+  .scope-box.open .scope-btn .ico { transform: rotate(-90deg); }
+  .scope-menu {
+    position: absolute; top: calc(100% + 6px); right: 0; left: 0; z-index: 40; max-height: 240px; overflow-y: auto; padding: 8px;
+    border-radius: 16px; border: 1px solid var(--line); background: var(--glass-strong); box-shadow: var(--shadow);
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  }
+  .scope-item { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 11px; font-size: 13.5px; cursor: pointer; }
+  .scope-item:hover { background: var(--gold-light); }
+  .scope-item input { accent-color: var(--gold); width: 17px; height: 17px; flex: none; margin: 0; cursor: pointer; }
+  .scope-item.all { font-weight: 800; color: var(--gold-deep); border-bottom: 1px dashed var(--line); border-radius: 11px 11px 0 0; margin-bottom: 4px; }
+  .scope-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .scope-empty { padding: 8px 10px; font-size: 12.5px; color: var(--muted); }
+
+  /* ---------- home typewriter ---------- */
+  .home-type {
+    position: fixed; left: 16px; bottom: 16px; z-index: 22; max-width: min(300px, 70vw); min-height: 38px;
+    display: flex; align-items: center; padding: 7px 13px; border-radius: 14px;
+    background: var(--glass); border: 1px solid var(--line); color: var(--gold-deep);
+    font-size: 12.5px; font-weight: 600; line-height: 1.8; text-align: right; box-shadow: var(--shadow-sm);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); pointer-events: none;
+  }
+  .home-type-text { white-space: normal; }
+  .type-caret {
+    display: inline-block; width: 2px; height: 1.05em; margin-right: 3px; flex: none;
+    background: var(--gold); animation: caretBlink 1s steps(1) infinite;
+  }
+  @keyframes caretBlink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+  @media (max-width: 560px) {
+    .home-type { max-width: 62vw; left: 10px; bottom: 10px; padding: 6px 10px; font-size: 11.5px; }
+  }
+
   /* ---------- animations ---------- */
   @keyframes fadeUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
   @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
@@ -795,8 +848,8 @@
           </button>
         </div>
 
-        <div class="stat-grid home-stats" id="homeStats"></div>
       </div>
+      <div class="home-type" id="homeType"><span class="home-type-text" id="homeTypeText"></span><span class="type-caret" aria-hidden="true"></span></div>
     </section>
 
     <!-- SURVEY -->
@@ -939,6 +992,9 @@
     need_two_options: 'حداقل دو گزینه را پر کنید.',
     stale_questions: 'سوال‌ها تغییر کرده‌اند. صفحه به‌روز شد؛ لطفاً دوباره پاسخ دهید.',
     no_questions: 'هنوز سوالی برای پاسخ دادن نیست.',
+    need_one_answer: 'لطفاً به حداقل یکی از سوال‌ها پاسخ دهید.',
+    need_all_answers: 'لطفاً به همه سوال‌ها پاسخ دهید.',
+    single_choice_only: 'در هر سوال فقط می‌توانید یک گزینه را انتخاب کنید.',
     empty_text: 'لطفاً متن پیام را بنویسید.',
     too_long: 'متن پیام بیش از حد طولانی است.',
     user_not_found: 'این حساب دیگر وجود ندارد.',
@@ -1037,7 +1093,11 @@
   }
 
   /* ---------- state (server data + local prefs) ---------- */
-  var state = { questions: [], participants: 0, users: [], chats: [], theme: 'light', lite: false };
+  var state = {
+    questions: [], participants: 0, users: [], chats: [], theme: 'light', lite: false,
+    settings: { optional: false, multi: false, multiAll: true, multiIds: [] }, myVotes: []
+  };
+  var ui = { qSettingsOpen: false, scopeOpen: false };
 
   function loadPrefs() {
     var raw = null;
@@ -1164,19 +1224,32 @@
   }
 
   var syncSig = '';
+  function resetServerState() {
+    state.questions = []; state.participants = 0; state.users = []; state.chats = [];
+    state.settings = { optional: false, multi: false, multiAll: true, multiIds: [] };
+    state.myVotes = [];
+  }
   function applyServerState(data) {
     data = data || {};
     state.questions = Array.isArray(data.questions) ? data.questions : [];
     state.participants = Number(data.participants) || 0;
     state.users = Array.isArray(data.users) ? data.users : [];
     state.chats = Array.isArray(data.chats) ? data.chats : [];
+    var st = data.settings || {};
+    state.settings = {
+      optional: !!st.optional,
+      multi: !!st.multi,
+      multiAll: st.multiAll !== false,
+      multiIds: Array.isArray(st.multiIds) ? st.multiIds.map(String) : []
+    };
+    state.myVotes = Array.isArray(data.myVotes) ? data.myVotes : [];
     if (data.user) {
       var me = null;
       state.users.forEach(function (u) { if (u.id === data.user.id) me = u; });
       if (!me) { me = data.user; state.users.push(me); }
       currentUser = me;
     }
-    syncSig = JSON.stringify([state.questions, state.participants, state.users, state.chats]);
+    syncSig = JSON.stringify([state.questions, state.participants, state.users, state.chats, state.settings, state.myVotes]);
   }
 
   var busy = false;
@@ -1225,7 +1298,7 @@
     currentUser = null;
     saveToken('');
     syncSig = '';
-    state.questions = []; state.participants = 0; state.users = []; state.chats = [];
+    resetServerState();
     stopPolling();
     startLoggedOut();
     if (had) toast('نشست شما به پایان رسید یا حساب شما حذف شد. لطفاً دوباره وارد شوید.');
@@ -1387,7 +1460,7 @@
     saveToken('');
     stopPolling();
     syncSig = '';
-    state.questions = []; state.participants = 0; state.users = []; state.chats = [];
+    resetServerState();
     if (old) rpc('logout_user', { p_token: old }).catch(function () {});
     startLoggedOut();
     if (showMsg) toast('از حساب خود خارج شدید.');
@@ -1606,12 +1679,6 @@
     }
     var desc = $('#homeOptDesc');
     if (desc) desc.textContent = isAdmin() ? 'ثبت سوال‌ها، مشاهده نتایج و تحلیل' : 'شرکت در نظرسنجی و ثبت نظر شما';
-    var box = $('#homeStats');
-    if (!box) return;
-    box.innerHTML =
-      '<div class="stat"><span class="stat-icon">' + icon('clipboard') + '</span><div><b>' + faNum(state.questions.length) + '</b><span>سوال فعال</span></div></div>' +
-      '<div class="stat"><span class="stat-icon">' + icon('users') + '</span><div><b>' + faNum(state.participants) + '</b><span>شرکت‌کننده</span></div></div>' +
-      '<div class="stat"><span class="stat-icon">' + icon('vote') + '</span><div><b>' + faNum(totalVotesAll()) + '</b><span>رأی ثبت‌شده</span></div></div>';
   }
 
   /* ---------- survey screen ---------- */
@@ -1680,9 +1747,104 @@
   }
   function refreshList() { var w = $('#adminListWrap'); if (w) w.innerHTML = adminListHTML(); }
 
+  /* ---------- admin: survey settings ---------- */
+  function qsetRow(key, ic, title, desc, on) {
+    return '<div class="setting-row">' +
+      '<span class="setting-icon">' + icon(ic) + '</span>' +
+      '<span class="setting-text"><b>' + title + '</b><small>' + desc + '</small></span>' +
+      '<label class="switch"><input type="checkbox" data-qset="' + key + '"' + (on ? ' checked' : '') + ' aria-label="' + title + '"><span class="switch-track"><span class="switch-knob"></span></span></label>' +
+    '</div>';
+  }
+  function scopeLabelText() {
+    var s = state.settings;
+    if (s.multiAll) return 'همه سوال‌ها';
+    if (!s.multiIds.length) return 'هیچ سوالی انتخاب نشده';
+    return faNum(s.multiIds.length) + ' سوال انتخاب شده';
+  }
+  function scopeBoxHTML() {
+    if (!state.settings.multi) return '';
+    var s = state.settings;
+    var items = '<label class="scope-item all"><input type="checkbox" data-scope="all"' + (s.multiAll ? ' checked' : '') + '><span>همه سوال‌ها</span></label>';
+    if (state.questions.length) {
+      items += state.questions.map(function (q, i) {
+        var checked = s.multiAll || s.multiIds.indexOf(String(q.id)) !== -1;
+        return '<label class="scope-item"><input type="checkbox" data-scope="q" value="' + q.id + '"' + (checked ? ' checked' : '') + (s.multiAll ? ' disabled' : '') + '><span>' + faNum(i + 1) + '. ' + esc(q.text) + '</span></label>';
+      }).join('');
+    } else {
+      items += '<div class="scope-empty">هنوز سوالی ثبت نشده است.</div>';
+    }
+    return '<div class="qset-scope">' +
+      '<span class="label">این امکان برای کدام سوال‌ها فعال باشد؟</span>' +
+      '<div class="scope-box' + (ui.scopeOpen ? ' open' : '') + '" id="scopeBox">' +
+        '<button type="button" class="scope-btn" data-action="toggle-scope" aria-expanded="' + (ui.scopeOpen ? 'true' : 'false') + '"><span id="scopeLabel">' + scopeLabelText() + '</span>' + icon('chevronLeft') + '</button>' +
+        '<div class="scope-menu" id="scopeMenu"' + (ui.scopeOpen ? '' : ' hidden') + '>' + items + '</div>' +
+      '</div>' +
+    '</div>';
+  }
+  function openScopeMenu(open) {
+    ui.scopeOpen = !!open;
+    var box = $('#scopeBox'), menu = $('#scopeMenu');
+    var btn = box ? box.querySelector('.scope-btn') : null;
+    if (box) box.classList.toggle('open', ui.scopeOpen);
+    if (menu) menu.hidden = !ui.scopeOpen;
+    if (btn) btn.setAttribute('aria-expanded', ui.scopeOpen ? 'true' : 'false');
+  }
+  function applyQSettingsUI() {
+    var card = $('#qSettingsCard'), btn = $('#qSettingsBtn');
+    if (card) card.hidden = !ui.qSettingsOpen;
+    if (btn) btn.setAttribute('aria-expanded', ui.qSettingsOpen ? 'true' : 'false');
+  }
+  function saveSurveySettings() {
+    var s = state.settings;
+    runTask(function () {
+      return rpc('save_survey_settings', {
+        p_token: token,
+        p_optional: !!s.optional,
+        p_multi: !!s.multi,
+        p_multi_all: !!s.multiAll,
+        p_multi_ids: s.multiIds
+      }).then(function () { return pull(); });
+    }, function () {
+      refreshKeepDrafts();
+      toast('تنظیمات سوال‌ها ذخیره شد.');
+    }, function (err) {
+      toast(errText(err, 'ذخیره تنظیمات انجام نشد. دوباره تلاش کنید.'));
+      pull().then(function () { if (currentUser) refreshKeepDrafts(); });
+    });
+  }
+  function handleQSetToggle(key, on) {
+    if (key === 'optional') state.settings.optional = !!on;
+    else if (key === 'multi') {
+      state.settings.multi = !!on;
+      if (!on) ui.scopeOpen = false;
+    }
+    saveSurveySettings();
+  }
+  function handleScopeChange(t) {
+    var s = state.settings;
+    if (t.dataset.scope === 'all') {
+      if (t.checked) {
+        s.multiAll = true;
+      } else {
+        s.multiAll = false;
+        s.multiIds = state.questions.map(function (q) { return String(q.id); });
+      }
+    } else if (t.dataset.scope === 'q') {
+      var id = String(t.value);
+      var ids = s.multiIds.filter(function (x) { return x !== id; });
+      if (t.checked) ids.push(id);
+      s.multiIds = ids;
+    }
+    saveSurveySettings();
+  }
+
   function renderAdminInto(wrap) {
     wrap.innerHTML =
       '<div class="card form-card">' +
+        '<div class="form-head">' +
+          '<h3>' + icon('plus') + ' سوال جدید</h3>' +
+          '<button type="button" class="icon-btn" id="qSettingsBtn" data-action="toggle-q-settings" title="تنظیمات سوال‌ها" aria-label="تنظیمات سوال‌ها" aria-expanded="' + (ui.qSettingsOpen ? 'true' : 'false') + '" aria-controls="qSettingsCard">' + icon('gear') + '</button>' +
+        '</div>' +
         '<label class="label" for="qText">متن سوال</label>' +
         '<input type="text" id="qText" class="input" placeholder="مثلاً: کدام شهر بیشترین جمعیت را دارد؟" maxlength="300" autocomplete="off">' +
         '<div class="label-row">' +
@@ -1695,6 +1857,18 @@
           '<button type="button" id="addQBtn" class="btn btn-gold" data-action="add-q">' + icon('plus') + ' ثبت سوال</button>' +
           '<button type="button" class="btn btn-soft" data-action="toggle-quick">' + icon('sparkle') + ' وارد کردن سریع</button>' +
         '</div>' +
+      '</div>' +
+      '<div class="card form-card qset-card" id="qSettingsCard"' + (ui.qSettingsOpen ? '' : ' hidden') + '>' +
+        '<div class="qset-head">' +
+          '<h3>' + icon('gear') + ' تنظیمات سوال‌ها</h3>' +
+          '<button type="button" class="icon-btn" data-action="toggle-q-settings" title="بستن" aria-label="بستن">' + icon('close') + '</button>' +
+        '</div>' +
+        '<p class="quick-help">این تنظیمات برای همه کاربران اعمال می‌شود.</p>' +
+        '<div class="qset-rows">' +
+          qsetRow('optional', 'checkCircle', 'پاسخ به همه سوال‌ها لازم نیست', 'وقتی روشن باشد، کاربران می‌توانند فقط به بعضی سوال‌ها جواب دهند و لازم نیست به همه پاسخ دهند.', state.settings.optional) +
+          qsetRow('multi', 'list', 'انتخاب چند گزینه در یک سوال', 'وقتی روشن باشد، کاربر می‌تواند در هر سوال بیش از یک گزینه انتخاب کند.', state.settings.multi) +
+        '</div>' +
+        scopeBoxHTML() +
       '</div>' +
       '<div class="card form-card quick-card" id="quickCard" hidden>' +
         '<div class="quick-head"><h3>' + icon('sparkle') + ' وارد کردن سریع سوال‌ها</h3></div>' +
@@ -1944,29 +2118,51 @@
   }
 
   /* ---------- user survey ---------- */
+  function qIsMulti(q) {
+    if (!state.settings.multi) return false;
+    if (state.settings.multiAll) return true;
+    return state.settings.multiIds.indexOf(String(q.id)) !== -1;
+  }
+  function myPicked(qid) {
+    return state.myVotes.filter(function (v) { return v.q === String(qid); }).map(function (v) { return v.o; });
+  }
   function renderSurveyUserInto(wrap) {
     if (!state.questions.length) {
       wrap.innerHTML = emptyState('clipboard', 'هنوز سوالی برای پاسخ دادن نیست', 'هنوز نظرسنجی فعالی ثبت نشده است. لطفاً کمی بعد دوباره سر بزنید.');
       return;
     }
-    var notice = currentUser.voted
-      ? '<div class="notice">' + icon('checkCircle') + '<span>شما قبلاً پاسخ داده‌اید. اگر دوباره ثبت کنید، پاسخ جدید هم به نتایج اضافه می‌شود.</span></div>'
-      : '';
+    var optional = !!state.settings.optional;
+    var anyMulti = state.questions.some(qIsMulti);
+    var notice = '';
+    if (currentUser.voted) {
+      notice += '<div class="notice">' + icon('checkCircle') + '<span>' +
+        (anyMulti
+          ? 'شما قبلاً پاسخ داده‌اید. اگر دوباره ثبت کنید، پاسخ‌های قبلی شما حذف و پاسخ‌های جدید جایگزین آن‌ها می‌شود.'
+          : 'شما قبلاً پاسخ داده‌اید. اگر دوباره ثبت کنید، پاسخ قبلی شما حذف و پاسخ جدید جایگزین آن می‌شود.') +
+        '</span></div>';
+    }
+    if (optional) {
+      notice += '<div class="notice">' + icon('info') + '<span>پاسخ دادن به همه سوال‌ها لازم نیست؛ می‌توانید فقط به سوال‌هایی که می‌خواهید جواب دهید.</span></div>';
+    }
     var cards = state.questions.map(function (q, i) {
+      var multi = qIsMulti(q);
+      var picked = myPicked(q.id);
       var options = q.options.map(function (o) {
-        return '<label class="opt"><input type="radio" name="q_' + q.id + '" value="' + o.id + '"><span>' + esc(o.text) + '</span></label>';
+        var on = picked.indexOf(String(o.id)) !== -1;
+        return '<label class="opt' + (on ? ' checked' : '') + '"><input type="' + (multi ? 'checkbox' : 'radio') + '" name="q_' + q.id + '" value="' + o.id + '"' + (on ? ' checked' : '') + '><span>' + esc(o.text) + '</span></label>';
       }).join('');
       return '<article class="card q-card" data-qid="' + q.id + '">' +
-        '<div class="q-head"><span class="num-badge">' + faNum(i + 1) + '</span><h3 class="q-text">' + esc(q.text) + '</h3></div>' +
+        '<div class="q-head"><span class="num-badge">' + faNum(i + 1) + '</span><h3 class="q-text">' + esc(q.text) + '</h3>' +
+          (multi ? '<span class="votes-pill">چندگزینه‌ای</span>' : '') + '</div>' +
         '<div class="opt-list">' + options + '</div>' +
-        '<p class="q-error">لطفاً یکی از گزینه‌ها را انتخاب کنید.</p>' +
+        '<p class="q-error">' + (multi ? 'لطفاً حداقل یکی از گزینه‌ها را انتخاب کنید.' : 'لطفاً یکی از گزینه‌ها را انتخاب کنید.') + '</p>' +
       '</article>';
     }).join('');
     wrap.innerHTML = notice +
       '<form id="surveyForm" novalidate>' + cards +
         '<div class="submit-row">' +
           '<button type="submit" class="btn btn-gold btn-lg">' + icon('checkCircle') + ' ثبت پاسخ‌ها</button>' +
-          '<span class="hint">پس از ثبت، پاسخ شما به نتایج اضافه می‌شود.</span>' +
+          '<span class="hint">پس از ثبت، پاسخ شما در نتایج ثبت می‌شود.</span>' +
         '</div>' +
       '</form>';
   }
@@ -1988,18 +2184,29 @@
     });
   }
   function handleSurveySubmit(form) {
+    var optional = !!state.settings.optional;
     var firstBad = null, answers = [];
     state.questions.forEach(function (q) {
       var card = form.querySelector('[data-qid="' + q.id + '"]');
-      var picked = form.querySelector('input[name="q_' + q.id + '"]:checked');
-      if (!picked) {
-        if (card) card.classList.add('invalid');
-        if (!firstBad) firstBad = card;
+      var picked = $$('input[name="q_' + q.id + '"]:checked', form);
+      if (!picked.length) {
+        if (optional) {
+          if (card) card.classList.remove('invalid');
+        } else {
+          if (card) card.classList.add('invalid');
+          if (!firstBad) firstBad = card;
+        }
       } else {
         if (card) card.classList.remove('invalid');
-        answers.push([q, picked.value]);
+        picked.forEach(function (p) { answers.push([q, p.value]); });
       }
     });
+    if (!answers.length) {
+      var firstCard = form.querySelector('.q-card');
+      if (firstCard) firstCard.scrollIntoView({ behavior: state.lite ? 'auto' : 'smooth', block: 'center' });
+      toast('لطفاً به حداقل یکی از سوال‌ها پاسخ دهید.');
+      return;
+    }
     if (firstBad) {
       firstBad.scrollIntoView({ behavior: state.lite ? 'auto' : 'smooth', block: 'center' });
       toast('لطفاً به همه سوال‌ها پاسخ دهید.');
@@ -2008,7 +2215,7 @@
     if (currentUser.voted) {
       openConfirm({
         title: 'ثبت پاسخ جدید', icon: 'info', danger: false,
-        text: 'شما قبلاً پاسخ داده‌اید. اگر دوباره ثبت کنید، پاسخ جدید هم به نتایج اضافه می‌شود. ادامه می‌دهید؟',
+        text: 'شما قبلاً پاسخ داده‌اید. با ثبت دوباره، پاسخ‌های قبلی شما حذف و پاسخ‌های جدید جایگزین آن‌ها می‌شود. ادامه می‌دهید؟',
         confirmText: 'ثبت پاسخ جدید',
         onConfirm: function () { commitVotes(answers); }
       });
@@ -2373,6 +2580,7 @@
       else go({ panel: target, peer: null, drawer: false }, { fromDrawer: true });
       return;
     }
+    if (ui.scopeOpen && !t.closest('#scopeBox') && !t.closest('[data-qset]')) openScopeMenu(false);
     var a = t.closest('[data-action]');
     if (!a) return;
     var act = a.dataset.action;
@@ -2392,6 +2600,13 @@
       case 'set-tab': go({ tab: a.dataset.tab }); break;
       case 'print-results': printResults(); break;
       case 'open-chat': go({ panel: 'chat', peer: a.dataset.id, drawer: false }); break;
+      case 'toggle-q-settings':
+        ui.qSettingsOpen = !ui.qSettingsOpen;
+        applyQSettingsUI();
+        break;
+      case 'toggle-scope':
+        openScopeMenu(!ui.scopeOpen);
+        break;
       case 'add-opt': {
         hideAdminMsg();
         var row = addOptionRow();
@@ -2460,7 +2675,7 @@
                 saveToken('');
                 stopPolling();
                 syncSig = '';
-                state.questions = []; state.participants = 0; state.users = []; state.chats = [];
+                resetServerState();
                 startLoggedOut();
                 toast('حساب شما حذف شد.');
               });
@@ -2523,7 +2738,9 @@
       }
       return;
     }
-    if (t.type === 'radio' && t.closest('#surveyForm')) handleSurveyChange(t);
+    if (t.matches('[data-qset]')) { handleQSetToggle(t.dataset.qset, t.checked); return; }
+    if (t.matches('[data-scope]')) { handleScopeChange(t); return; }
+    if ((t.type === 'radio' || t.type === 'checkbox') && t.closest('#surveyForm')) handleSurveyChange(t);
   });
 
   /* ---------- events: submit ---------- */
@@ -2589,14 +2806,16 @@
   /* ---------- draft-safe refresh (background sync) ---------- */
   function refreshKeepDrafts() {
     if (!currentUser) return;
-    var vals = {}, radios = {}, focusId = document.activeElement && document.activeElement.id;
+    var vals = {}, picks = {}, focusId = document.activeElement && document.activeElement.id;
     var quickEl = $('#quickCard'), quickOpen = !!(quickEl && !quickEl.hidden);
     var quickMsgEl = $('#quickMsg'), quickMsgTxt = quickMsgEl ? quickMsgEl.textContent : '';
     $$('#app input.input, #app textarea.input').forEach(function (el) {
       if (el.id && el.type !== 'password') vals['#' + el.id] = el.value;
     });
     var optVals = $$('#optionList .opt-input').map(function (el) { return el.value; });
-    $$('#surveyForm input[type=radio]:checked').forEach(function (el) { radios[el.name] = el.value; });
+    $$('#surveyForm input[type=radio]:checked, #surveyForm input[type=checkbox]:checked').forEach(function (el) {
+      (picks[el.name] = picks[el.name] || []).push(el.value);
+    });
     var wrap = $('#messagesContent');
     var msgsScroll = wrap ? wrap.scrollTop : 0;
     refresh();
@@ -2610,9 +2829,10 @@
       }
       $$('#optionList .opt-input').forEach(function (el, i) { if (i < optVals.length) el.value = optVals[i]; });
     }
-    Object.keys(radios).forEach(function (name) {
+    Object.keys(picks).forEach(function (name) {
       $$('#surveyForm input[name="' + name + '"]').forEach(function (r) {
-        if (r.value === radios[name]) { r.checked = true; handleSurveyChange(r); }
+        var on = picks[name].indexOf(r.value) !== -1;
+        if (r.checked !== on) { r.checked = on; handleSurveyChange(r); }
       });
     });
     if (quickOpen) {
@@ -2621,6 +2841,45 @@
       if (quickMsgTxt) quickMsgShow(quickMsgTxt);
     }
     if (focusId) { var f = document.getElementById(focusId); if (f) { try { f.focus(); } catch (e) {} } }
+  }
+
+  /* ---------- home typewriter ---------- */
+  var TYPE_LINES = [
+    'در مسیر ولی، هم قدم با ولی، تا تحقق اهداف ولی',
+    'برای تعجیل در امر فرج',
+    'برای ایستادگی در برابر طاغوت زمان'
+  ];
+  var typeLine = 0, typePos = 0, typeDel = false, typeTimer = null;
+  function typeTick() {
+    var el = $('#homeTypeText');
+    if (!el) return;
+    var line = TYPE_LINES[typeLine];
+    var delay;
+    if (!typeDel) {
+      typePos++;
+      el.textContent = line.slice(0, typePos);
+      if (typePos >= line.length) { typeDel = true; delay = 2200; }
+      else delay = 70;
+    } else {
+      typePos--;
+      el.textContent = line.slice(0, typePos);
+      if (typePos <= 0) {
+        typeDel = false;
+        typeLine = (typeLine + 1) % TYPE_LINES.length;
+        delay = 500;
+      } else delay = 35;
+    }
+    typeTimer = setTimeout(typeTick, delay);
+  }
+  function startTypewriter() {
+    if (typeTimer) return;
+    var el = $('#homeTypeText');
+    if (!el) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      el.textContent = TYPE_LINES[0];
+      return;
+    }
+    typeTick();
   }
 
   /* ---------- init ---------- */
@@ -2636,6 +2895,7 @@
   hydrateIcons();
   setLogos();
   applyPrefs();
+  startTypewriter();
   if (!initClient()) {
     startLoggedOut();
     showSetupNotice();

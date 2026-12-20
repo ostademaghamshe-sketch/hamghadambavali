@@ -40,6 +40,27 @@ create table if not exists public.stats (
 );
 insert into public.stats (id, participants) values (1, 0) on conflict (id) do nothing;
 
+-- تنظیمات نظرسنجی (فقط مدیر تغییر می‌دهد)
+create table if not exists public.survey_settings (
+  id int primary key check (id = 1),
+  optional_answers boolean not null default false,
+  multi_answers boolean not null default false,
+  multi_all boolean not null default true,
+  multi_ids jsonb not null default '[]'::jsonb
+);
+insert into public.survey_settings (id) values (1) on conflict (id) do nothing;
+
+-- پاسخ‌های هر کاربر (برای جایگزینی پاسخ قبلی هنگام ثبت دوباره)
+create table if not exists public.votes (
+  user_id uuid not null references public.users(id) on delete cascade,
+  question_id uuid not null references public.questions(id) on delete cascade,
+  option_id uuid not null references public.options(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (user_id, question_id, option_id)
+);
+create index if not exists votes_user_idx on public.votes (user_id);
+create index if not exists votes_question_idx on public.votes (question_id);
+
 create table if not exists public.messages (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.users(id) on delete cascade,
@@ -66,8 +87,10 @@ alter table public.options enable row level security;
 alter table public.stats enable row level security;
 alter table public.messages enable row level security;
 alter table public.sessions enable row level security;
+alter table public.survey_settings enable row level security;
+alter table public.votes enable row level security;
 
-revoke all on table public.users, public.questions, public.options, public.stats, public.messages, public.sessions from anon, authenticated;
+revoke all on table public.users, public.questions, public.options, public.stats, public.messages, public.sessions, public.survey_settings, public.votes from anon, authenticated;
 revoke all on sequence public.questions_ord_seq, public.messages_ord_seq from anon, authenticated;
 
 -- ---------- 3) توابع کمکی داخلی ----------
@@ -248,6 +271,8 @@ declare
   v_chats jsonb;
   v_msgs jsonb;
   v_participants int;
+  v_settings jsonb;
+  v_my_votes jsonb;
   v_self jsonb;
 begin
   if p_token is not null and length(p_token) >= 16 then
@@ -271,6 +296,16 @@ begin
 
   select participants into v_participants from public.stats where id = 1;
   v_participants := coalesce(v_participants, 0);
+
+  select coalesce(jsonb_build_object(
+      'optional', s.optional_answers,
+      'multi', s.multi_answers,
+      'multiAll', s.multi_all,
+      'multiIds', coalesce(s.multi_ids, '[]'::jsonb)
+    ), '{"optional": false, "multi": false, "multiAll": true, "multiIds": []}'::jsonb)
+  into v_settings
+  from public.survey_settings s where s.id = 1;
+  v_settings := coalesce(v_settings, '{"optional": false, "multi": false, "multiAll": true, "multiIds": []}'::jsonb);
 
   if v_user.id is null then
     return jsonb_build_object('questions', v_questions, 'participants', v_participants);
@@ -302,9 +337,18 @@ begin
       'participants', v_participants,
       'users', v_users,
       'chats', v_chats,
+      'settings', v_settings,
       'user', v_self
     );
   end if;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'q', v.question_id::text,
+      'o', v.option_id::text
+    ) order by v.created_at), '[]'::jsonb)
+  into v_my_votes
+  from public.votes v
+  where v.user_id = v_user.id;
 
   select coalesce(jsonb_agg(jsonb_build_object(
       'id', msg.id::text,
@@ -319,6 +363,8 @@ begin
   return jsonb_build_object(
     'questions', v_questions,
     'participants', v_participants,
+    'settings', v_settings,
+    'myVotes', v_my_votes,
     'users', jsonb_build_array(v_self),
     'chats', case when jsonb_array_length(v_msgs) > 0
                   then jsonb_build_array(jsonb_build_object('userId', v_user.id::text, 'messages', v_msgs))
@@ -541,13 +587,16 @@ set search_path = public, pg_temp
 as $$
 begin
   perform public._require_admin(p_token);
+  delete from public.votes;
   delete from public.questions;
   update public.stats set participants = 0 where id = 1;
   update public.users set voted = false where voted;
   return true;
 end $$;
 
--- ثبت پاسخ‌های کاربر به همه سوال‌ها
+-- ثبت یا جایگزینی پاسخ‌های کاربر
+-- پاسخ‌های قبلی کاربر حذف و پاسخ‌های جدید جایگزین می‌شوند.
+-- در سوال‌های تک‌گزینه‌ای فقط یک گزینه و در سوال‌های چندگزینه‌ای چند گزینه پذیرفته می‌شود.
 create or replace function public.submit_votes(p_token text, p_answers jsonb)
 returns boolean
 language plpgsql
@@ -557,10 +606,15 @@ as $$
 declare
   v_user public.users;
   v_total int;
-  v_n int;
-  r record;
+  v_answered int;
+  v_set public.survey_settings;
+  v_optional boolean;
+  v_multi boolean;
+  v_multi_all boolean;
   v_qid uuid;
   v_oid uuid;
+  r record;
+  x record;
 begin
   v_user := public._require_login(p_token);
 
@@ -573,30 +627,114 @@ begin
     raise exception 'bad_request';
   end if;
 
-  select count(*), count(distinct (e->>'q')) into v_n, v_total
-  from jsonb_array_elements(p_answers) e;
-  if v_n <> (select count(*) from public.questions) or v_total <> v_n then
-    raise exception 'stale_questions';
-  end if;
+  select * into v_set from public.survey_settings where id = 1;
+  v_optional := coalesce(v_set.optional_answers, false);
+  v_multi := coalesce(v_set.multi_answers, false);
+  v_multi_all := coalesce(v_set.multi_all, true);
 
-  for r in select e->>'q' as qid, e->>'o' as oid from jsonb_array_elements(p_answers) e loop
+  -- بررسی درستی سوال‌ها و گزینه‌ها
+  for r in select distinct e->>'q' as qid, e->>'o' as oid from jsonb_array_elements(p_answers) e loop
     begin
       v_qid := r.qid::uuid;
       v_oid := r.oid::uuid;
     exception when others then
       raise exception 'stale_questions';
     end;
-
-    update public.options o set votes = o.votes + 1
-    where o.id = v_oid and o.question_id = v_qid;
-
-    if not found then
+    if not exists (select 1 from public.options o where o.id = v_oid and o.question_id = v_qid) then
       raise exception 'stale_questions';
     end if;
   end loop;
 
-  update public.stats set participants = participants + 1 where id = 1;
-  update public.users set voted = true where id = v_user.id;
+  select count(distinct q.id) into v_answered
+  from public.questions q
+  where q.id::text in (select e->>'q' from jsonb_array_elements(p_answers) e);
+
+  if v_answered = 0 then
+    raise exception 'need_one_answer';
+  end if;
+
+  if not v_optional and v_answered <> v_total then
+    raise exception 'need_all_answers';
+  end if;
+
+  -- در سوال‌های تک‌گزینه‌ای فقط یک گزینه مجاز است
+  for r in
+    select e->>'q' as qid, count(distinct e->>'o') as n
+    from jsonb_array_elements(p_answers) e
+    group by e->>'q'
+  loop
+    if r.n > 1 then
+      if not v_multi then
+        raise exception 'single_choice_only';
+      end if;
+      if not v_multi_all and not exists (
+        select 1 from jsonb_array_elements_text(coalesce(v_set.multi_ids, '[]'::jsonb)) t(x)
+        where t.x = r.qid
+      ) then
+        raise exception 'single_choice_only';
+      end if;
+    end if;
+  end loop;
+
+  -- حذف پاسخ‌های قبلی کاربر
+  for x in select option_id from public.votes where user_id = v_user.id loop
+    update public.options set votes = greatest(votes - 1, 0) where id = x.option_id;
+  end loop;
+  delete from public.votes where user_id = v_user.id;
+
+  -- ثبت پاسخ‌های جدید
+  for r in select distinct e->>'q' as qid, e->>'o' as oid from jsonb_array_elements(p_answers) e loop
+    v_qid := r.qid::uuid;
+    v_oid := r.oid::uuid;
+    insert into public.votes (user_id, question_id, option_id)
+    values (v_user.id, v_qid, v_oid)
+    on conflict do nothing;
+    update public.options o set votes = o.votes + 1
+    where o.id = v_oid and o.question_id = v_qid;
+  end loop;
+
+  if not v_user.voted then
+    update public.stats set participants = participants + 1 where id = 1;
+    update public.users set voted = true where id = v_user.id;
+  end if;
+
+  return true;
+end $$;
+
+-- ذخیره تنظیمات سوال‌ها (فقط مدیر)
+create or replace function public.save_survey_settings(
+  p_token text,
+  p_optional boolean,
+  p_multi boolean,
+  p_multi_all boolean,
+  p_multi_ids jsonb
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_ids jsonb;
+begin
+  perform public._require_admin(p_token);
+
+  if p_multi_ids is null or jsonb_typeof(p_multi_ids) <> 'array' then
+    v_ids := '[]'::jsonb;
+  else
+    select coalesce(jsonb_agg(distinct x), '[]'::jsonb) into v_ids
+    from jsonb_array_elements_text(p_multi_ids) as t(x)
+    where length(x) <= 64;
+  end if;
+
+  insert into public.survey_settings (id, optional_answers, multi_answers, multi_all, multi_ids)
+  values (1, coalesce(p_optional, false), coalesce(p_multi, false), coalesce(p_multi_all, true), v_ids)
+  on conflict (id) do update set
+    optional_answers = excluded.optional_answers,
+    multi_answers = excluded.multi_answers,
+    multi_all = excluded.multi_all,
+    multi_ids = excluded.multi_ids;
+
   return true;
 end $$;
 
@@ -727,6 +865,7 @@ revoke all on function public.add_question(text, text, jsonb) from public, anon,
 revoke all on function public.delete_question(text, text) from public, anon, authenticated;
 revoke all on function public.clear_all(text) from public, anon, authenticated;
 revoke all on function public.submit_votes(text, jsonb) from public, anon, authenticated;
+revoke all on function public.save_survey_settings(text, boolean, boolean, boolean, jsonb) from public, anon, authenticated;
 revoke all on function public.send_message(text, text) from public, anon, authenticated;
 revoke all on function public.admin_reply(text, text, text) from public, anon, authenticated;
 revoke all on function public.admin_delete_messages(text, text, jsonb) from public, anon, authenticated;
@@ -743,6 +882,7 @@ grant execute on function public.add_question(text, text, jsonb) to anon, authen
 grant execute on function public.delete_question(text, text) to anon, authenticated;
 grant execute on function public.clear_all(text) to anon, authenticated;
 grant execute on function public.submit_votes(text, jsonb) to anon, authenticated;
+grant execute on function public.save_survey_settings(text, boolean, boolean, boolean, jsonb) to anon, authenticated;
 grant execute on function public.send_message(text, text) to anon, authenticated;
 grant execute on function public.admin_reply(text, text, text) to anon, authenticated;
 grant execute on function public.admin_delete_messages(text, text, jsonb) to anon, authenticated;

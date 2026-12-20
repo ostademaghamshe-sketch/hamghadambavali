@@ -6,17 +6,17 @@
 ## فایل‌های این بسته
 
 ```
-ham-ghadam-supabase/
-├── README.md                ← همین راهنما
-├── supabase/
-│   └── schema.sql           ← جدول‌ها، توابع و حساب مدیر (یک بار در Supabase اجرا می‌شود)
-└── site/                    ← این پوشه را در GitHub Pages قرار دهید
-    ├── index.html           ← کل سایت
-    ├── config.js            ← آدرس و کلید عمومی Supabase (باید پر شود)
-    ├── supabase.min.js      ← کتابخانه Supabase (به‌صورت محلی، بدون نیاز به CDN)
-    ├── logo.png             ← لوگو (در index.html هم داخلش گذاشته شده)
-    └── .nojekyll            ← برای GitHub Pages
+├── index.html           ← کل سایت (باید در ریشه مخزن GitHub باشد)
+├── config.js            ← آدرس و کلید عمومی Supabase (باید پر شود)
+├── supabase.min.js      ← کتابخانه Supabase (به‌صورت محلی، بدون نیاز به CDN)
+├── logo.png             ← لوگو (در index.html هم داخلش گذاشته شده)
+├── .nojekyll            ← برای GitHub Pages
+├── README.md            ← همین راهنما
+└── supabase/
+    └── schema.sql       ← جدول‌ها، توابع و حساب مدیر (یک بار در Supabase اجرا می‌شود)
 ```
+
+همه فایل‌ها در ریشه همین zip هستند تا مستقیم در ریشه مخزن GitHub قرار بگیرند.
 
 ---
 
@@ -64,15 +64,17 @@ window.HAM_GHADAM_CONFIG = {
 
 ## مرحله ۳: قرار دادن در GitHub Pages
 
-1. محتوای پوشه `site` (یعنی `index.html`، `config.js`، `supabase.min.js`، `logo.png` و `.nojekyll`) را
-   در ریشه مخزن GitHub خود قرار دهید (همان مخزنی که الان سایت را از آن منتشر می‌کنید).
+1. محتوای این zip را استخراج کنید و **همه فایل‌ها** (از جمله `index.html`، `config.js`، `supabase.min.js`، `logo.png` و `.nojekyll`) را
+   در **ریشه** مخزن GitHub خود بگذارید (همان مخزنی که الان سایت را از آن منتشر می‌کنید).
+   GitHub Pages فقط `index.html` را در ریشه مخزن (یا پوشه `docs` اگر انتخاب کنید) نشان می‌دهد؛
+   پس `index.html` نباید داخل پوشه `site` باشد.
 2. اگر GitHub Pages را قبلا فعال کرده‌اید، همین است و تمام؛ بعد از چند دقیقه نسخه جدید منتشر می‌شود.
    اگر فعال نیست: در مخزن → **Settings** → **Pages** → بخش **Build and deployment** →
    **Source: Deploy from a branch** → شاخه `main` و پوشه `/(root)` → **Save**.
 3. آدرس سایت GitHub Pages را باز کنید و با حساب مدیر وارد شوید.
 
 می‌خواهید همین اول امتحان کنید؟ سایت را روی کامپیوتر خودتان هم می‌توانید اجرا کنید:
-در پوشه `site` دستور `python -m http.server 8000` را اجرا کنید و `http://localhost:8000` را باز کنید.
+در همان پوشه‌ای که `index.html` هست دستور `python -m http.server 8000` را اجرا کنید و `http://localhost:8000` را باز کنید.
 
 ---
 

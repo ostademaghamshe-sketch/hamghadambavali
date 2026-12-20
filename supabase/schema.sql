@@ -1,0 +1,764 @@
+-- =====================================================================
+--  هم قدم با ولی — ساختار پایگاه داده Supabase
+--  روش استفاده: Supabase Dashboard → SQL Editor → New query
+--  محتوای این فایل را کامل بچسبانید و یک بار Run بزنید.
+--  اجرای دوباره‌ی این فایل به داده‌های موجود دست نمی‌زند
+--  (به‌جز اینکه حساب مدیر را اگر حذف شده باشد دوباره می‌سازد).
+-- =====================================================================
+
+-- ---------- 1) جدول‌ها ----------
+
+create table if not exists public.users (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  phone text not null unique,
+  pass_hash text not null,
+  role text not null default 'user' check (role in ('user', 'admin')),
+  voted boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.questions (
+  id uuid primary key default gen_random_uuid(),
+  ord bigserial not null,
+  text text not null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.options (
+  id uuid primary key default gen_random_uuid(),
+  question_id uuid not null references public.questions(id) on delete cascade,
+  seq int not null,
+  text text not null,
+  votes int not null default 0 check (votes >= 0)
+);
+create index if not exists options_question_idx on public.options (question_id, seq);
+
+create table if not exists public.stats (
+  id int primary key check (id = 1),
+  participants int not null default 0
+);
+insert into public.stats (id, participants) values (1, 0) on conflict (id) do nothing;
+
+create table if not exists public.messages (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.users(id) on delete cascade,
+  sender text not null check (sender in ('user', 'admin')),
+  text text not null,
+  ord bigserial not null,
+  at timestamptz not null default now()
+);
+create index if not exists messages_user_idx on public.messages (user_id, ord);
+
+create table if not exists public.sessions (
+  token text primary key,
+  user_id uuid not null references public.users(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+create index if not exists sessions_user_idx on public.sessions (user_id);
+
+-- ---------- 2) امنیت جدول‌ها ----------
+-- دسترسی مستقیم به جدول‌ها بسته است. برنامه فقط از راه توابع زیر کار می‌کند.
+
+alter table public.users enable row level security;
+alter table public.questions enable row level security;
+alter table public.options enable row level security;
+alter table public.stats enable row level security;
+alter table public.messages enable row level security;
+alter table public.sessions enable row level security;
+
+revoke all on table public.users, public.questions, public.options, public.stats, public.messages, public.sessions from anon, authenticated;
+revoke all on sequence public.questions_ord_seq, public.messages_ord_seq from anon, authenticated;
+
+-- ---------- 3) توابع کمکی داخلی ----------
+
+-- هش رمز عبور: SHA-256 با نمک تصادفی و ۱۰۰۰ بار تکرار
+create or replace function public._hash_pass(p_pass text, p_salt text)
+returns text
+language plpgsql
+immutable
+set search_path = public, pg_temp
+as $$
+declare
+  h bytea;
+  i int;
+begin
+  h := sha256(convert_to(p_salt || ':' || p_pass, 'UTF8'));
+  for i in 1..1000 loop
+    h := sha256(h || convert_to(p_salt, 'UTF8'));
+  end loop;
+  return 'sha256$1000$' || p_salt || '$' || encode(h, 'hex');
+end $$;
+
+create or replace function public._new_salt()
+returns text
+language sql
+volatile
+set search_path = public, pg_temp
+as $$
+  select replace(gen_random_uuid()::text, '-', '')
+$$;
+
+create or replace function public._check_pass(p_pass text, p_hash text)
+returns boolean
+language plpgsql
+immutable
+set search_path = public, pg_temp
+as $$
+declare
+  parts text[];
+begin
+  parts := string_to_array(coalesce(p_hash, ''), '$');
+  if array_length(parts, 1) < 4 or parts[1] <> 'sha256' then
+    return false;
+  end if;
+  return public._hash_pass(p_pass, parts[3]) = p_hash;
+end $$;
+
+create or replace function public._new_token()
+returns text
+language sql
+volatile
+set search_path = public, pg_temp
+as $$
+  select replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')
+$$;
+
+-- نرمال‌سازی نام: حذف فاصله‌های اضافه، یکسان‌سازی ی و ک فارسی
+create or replace function public._norm_name(p_name text)
+returns text
+language sql
+immutable
+set search_path = public, pg_temp
+as $$
+  select regexp_replace(btrim(translate(coalesce(p_name, ''), 'يكة', 'یکه')), '\s+', ' ', 'g')
+$$;
+
+create or replace function public._valid_name(p_name text)
+returns boolean
+language sql
+immutable
+set search_path = public, pg_temp
+as $$
+  select coalesce(p_name, '') ~ '^[ء-غف-يپچژکگی‌]+(\s+[ء-غف-يپچژکگی‌]+)+$'
+$$;
+
+-- نرمال‌سازی شماره تلفن: ارقام فارسی → انگلیسی، حذف فاصله و خط تیره، تبدیل +98
+create or replace function public._norm_phone(p_phone text)
+returns text
+language plpgsql
+immutable
+set search_path = public, pg_temp
+as $$
+declare
+  s text;
+begin
+  s := translate(coalesce(p_phone, ''), '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', '01234567890123456789');
+  s := regexp_replace(s, '[\s\-()]', '', 'g');
+  if left(s, 3) = '+98' then
+    s := '0' || substr(s, 4);
+  elsif left(s, 4) = '0098' then
+    s := '0' || substr(s, 5);
+  elsif left(s, 2) = '98' and length(s) = 12 then
+    s := '0' || substr(s, 3);
+  end if;
+  return s;
+end $$;
+
+create or replace function public._user_json(u public.users)
+returns jsonb
+language sql
+immutable
+set search_path = public, pg_temp
+as $$
+  select jsonb_build_object(
+    'id', u.id::text,
+    'name', u.name,
+    'phone', u.phone,
+    'role', u.role,
+    'voted', u.voted,
+    'createdAt', (extract(epoch from u.created_at) * 1000)::bigint
+  )
+$$;
+
+create or replace function public._auth(p_token text)
+returns public.users
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select u.*
+  from public.sessions s
+  join public.users u on u.id = s.user_id
+  where s.token = p_token and length(coalesce(p_token, '')) >= 16
+$$;
+
+create or replace function public._require_login(p_token text)
+returns public.users
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_user public.users;
+begin
+  v_user := public._auth(p_token);
+  if v_user.id is null then
+    raise exception 'not_logged_in';
+  end if;
+  return v_user;
+end $$;
+
+create or replace function public._require_admin(p_token text)
+returns public.users
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_user public.users;
+begin
+  v_user := public._auth(p_token);
+  if v_user.id is null then
+    raise exception 'not_logged_in';
+  end if;
+  if v_user.role <> 'admin' then
+    raise exception 'not_admin';
+  end if;
+  return v_user;
+end $$;
+
+-- ---------- 4) توابع اصلی برنامه (RPC) ----------
+
+-- خواندن همه داده‌های لازم برای صفحه‌ها
+create or replace function public.app_state(p_token text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_user public.users;
+  v_questions jsonb;
+  v_users jsonb;
+  v_chats jsonb;
+  v_msgs jsonb;
+  v_participants int;
+  v_self jsonb;
+begin
+  if p_token is not null and length(p_token) >= 16 then
+    select u.* into v_user
+    from public.sessions s join public.users u on u.id = s.user_id
+    where s.token = p_token;
+  end if;
+
+  select coalesce(jsonb_agg(
+      jsonb_build_object(
+        'id', q.id::text,
+        'text', q.text,
+        'options', coalesce((
+          select jsonb_agg(jsonb_build_object('id', o.id::text, 'text', o.text, 'votes', o.votes) order by o.seq)
+          from public.options o where o.question_id = q.id
+        ), '[]'::jsonb)
+      ) order by q.ord
+    ), '[]'::jsonb)
+  into v_questions
+  from public.questions q;
+
+  select participants into v_participants from public.stats where id = 1;
+  v_participants := coalesce(v_participants, 0);
+
+  if v_user.id is null then
+    return jsonb_build_object('questions', v_questions, 'participants', v_participants);
+  end if;
+
+  v_self := public._user_json(v_user);
+
+  if v_user.role = 'admin' then
+    select coalesce(jsonb_agg(public._user_json(u) order by u.created_at, u.id), '[]'::jsonb)
+    into v_users
+    from public.users u;
+
+    select coalesce(jsonb_agg(jsonb_build_object('userId', m.user_id::text, 'messages', m.msgs)), '[]'::jsonb)
+    into v_chats
+    from (
+      select msg.user_id,
+             jsonb_agg(jsonb_build_object(
+               'id', msg.id::text,
+               'from', msg.sender,
+               'text', msg.text,
+               'at', (extract(epoch from msg.at) * 1000)::bigint
+             ) order by msg.ord) as msgs
+      from public.messages msg
+      group by msg.user_id
+    ) m;
+
+    return jsonb_build_object(
+      'questions', v_questions,
+      'participants', v_participants,
+      'users', v_users,
+      'chats', v_chats,
+      'user', v_self
+    );
+  end if;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id', msg.id::text,
+      'from', msg.sender,
+      'text', msg.text,
+      'at', (extract(epoch from msg.at) * 1000)::bigint
+    ) order by msg.ord), '[]'::jsonb)
+  into v_msgs
+  from public.messages msg
+  where msg.user_id = v_user.id;
+
+  return jsonb_build_object(
+    'questions', v_questions,
+    'participants', v_participants,
+    'users', jsonb_build_array(v_self),
+    'chats', case when jsonb_array_length(v_msgs) > 0
+                  then jsonb_build_array(jsonb_build_object('userId', v_user.id::text, 'messages', v_msgs))
+                  else '[]'::jsonb end,
+    'user', v_self
+  );
+end $$;
+
+-- ثبت نام کاربر جدید
+create or replace function public.register_user(p_name text, p_phone text, p_pass text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_name text;
+  v_phone text;
+  v_user public.users;
+  v_token text;
+begin
+  v_name := public._norm_name(p_name);
+  if v_name = '' then
+    raise exception 'invalid_name';
+  end if;
+  if not public._valid_name(v_name) then
+    raise exception 'invalid_name';
+  end if;
+
+  v_phone := public._norm_phone(p_phone);
+  if v_phone !~ '^09[0-9]{9}$' then
+    raise exception 'invalid_phone';
+  end if;
+
+  if p_pass is null or length(p_pass) < 6 then
+    raise exception 'short_pass';
+  end if;
+
+  if exists (select 1 from public.users where phone = v_phone) then
+    raise exception 'phone_taken';
+  end if;
+
+  insert into public.users (name, phone, pass_hash, role)
+  values (v_name, v_phone, public._hash_pass(p_pass, public._new_salt()), 'user')
+  returning * into v_user;
+
+  delete from public.sessions where created_at < now() - interval '180 days';
+  v_token := public._new_token();
+  insert into public.sessions (token, user_id) values (v_token, v_user.id);
+
+  return jsonb_build_object('token', v_token, 'user', public._user_json(v_user));
+exception
+  when unique_violation then
+    raise exception 'phone_taken';
+end $$;
+
+-- ورود با شماره تلفن و رمز عبور
+create or replace function public.login_user(p_phone text, p_pass text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_user public.users;
+  v_token text;
+begin
+  select u.* into v_user from public.users u where u.phone = public._norm_phone(p_phone);
+
+  if v_user.id is null or not public._check_pass(coalesce(p_pass, ''), v_user.pass_hash) then
+    raise exception 'bad_credentials';
+  end if;
+
+  delete from public.sessions where created_at < now() - interval '180 days';
+  v_token := public._new_token();
+  insert into public.sessions (token, user_id) values (v_token, v_user.id);
+
+  return jsonb_build_object('token', v_token, 'user', public._user_json(v_user));
+end $$;
+
+-- خروج از حساب (حذف نشست)
+create or replace function public.logout_user(p_token text)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  delete from public.sessions where token = p_token;
+  return true;
+end $$;
+
+-- ویرایش اطلاعات حساب خود کاربر
+create or replace function public.update_account(p_token text, p_name text, p_phone text, p_pass text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_user public.users;
+  v_name text;
+  v_phone text;
+begin
+  v_user := public._require_login(p_token);
+
+  v_name := public._norm_name(p_name);
+  if not public._valid_name(v_name) then
+    raise exception 'invalid_name';
+  end if;
+
+  v_phone := public._norm_phone(p_phone);
+  if v_phone !~ '^09[0-9]{9}$' then
+    raise exception 'invalid_phone';
+  end if;
+
+  if exists (select 1 from public.users where phone = v_phone and id <> v_user.id) then
+    raise exception 'phone_in_use';
+  end if;
+
+  if p_pass is not null and p_pass <> '' and length(p_pass) < 6 then
+    raise exception 'short_pass';
+  end if;
+
+  update public.users set
+    name = v_name,
+    phone = v_phone,
+    pass_hash = case when p_pass is not null and p_pass <> ''
+                     then public._hash_pass(p_pass, public._new_salt())
+                     else pass_hash end
+  where id = v_user.id
+  returning * into v_user;
+
+  return public._user_json(v_user);
+exception
+  when unique_violation then
+    raise exception 'phone_in_use';
+end $$;
+
+-- حذف حساب خود کاربر (رأی‌های ثبت‌شده در نظرسنجی می‌ماند)
+create or replace function public.delete_account(p_token text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_user public.users;
+begin
+  v_user := public._require_login(p_token);
+  if v_user.role = 'admin' then
+    raise exception 'not_allowed';
+  end if;
+  delete from public.users where id = v_user.id;
+  return true;
+end $$;
+
+-- افزودن سوال (فقط مدیر)
+create or replace function public.add_question(p_token text, p_text text, p_options jsonb)
+returns text
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_admin public.users;
+  v_text text;
+  v_qid uuid;
+  v_opt text;
+  v_seq int := 0;
+  v_count int := 0;
+begin
+  v_admin := public._require_admin(p_token);
+
+  v_text := btrim(coalesce(p_text, ''));
+  if v_text = '' then
+    raise exception 'empty_question';
+  end if;
+  if p_options is null or jsonb_typeof(p_options) <> 'array' then
+    raise exception 'need_two_options';
+  end if;
+
+  insert into public.questions (text) values (v_text) returning id into v_qid;
+
+  for v_opt in select btrim(x) from jsonb_array_elements_text(p_options) as t(x) loop
+    if v_opt <> '' then
+      v_seq := v_seq + 1;
+      insert into public.options (question_id, seq, text) values (v_qid, v_seq, v_opt);
+      v_count := v_count + 1;
+    end if;
+  end loop;
+
+  if v_count < 2 then
+    raise exception 'need_two_options';
+  end if;
+
+  return v_qid::text;
+end $$;
+
+-- حذف یک سوال (فقط مدیر)
+create or replace function public.delete_question(p_token text, p_id text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  perform public._require_admin(p_token);
+  delete from public.questions where id = p_id::uuid;
+  return true;
+end $$;
+
+-- پاک کردن همه سوال‌ها و نتایج (فقط مدیر)
+create or replace function public.clear_all(p_token text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  perform public._require_admin(p_token);
+  delete from public.questions;
+  update public.stats set participants = 0 where id = 1;
+  update public.users set voted = false where voted;
+  return true;
+end $$;
+
+-- ثبت پاسخ‌های کاربر به همه سوال‌ها
+create or replace function public.submit_votes(p_token text, p_answers jsonb)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_user public.users;
+  v_total int;
+  v_n int;
+  r record;
+  v_qid uuid;
+  v_oid uuid;
+begin
+  v_user := public._require_login(p_token);
+
+  select count(*) into v_total from public.questions;
+  if v_total = 0 then
+    raise exception 'no_questions';
+  end if;
+
+  if p_answers is null or jsonb_typeof(p_answers) <> 'array' then
+    raise exception 'bad_request';
+  end if;
+
+  select count(*), count(distinct (e->>'q')) into v_n, v_total
+  from jsonb_array_elements(p_answers) e;
+  if v_n <> (select count(*) from public.questions) or v_total <> v_n then
+    raise exception 'stale_questions';
+  end if;
+
+  for r in select e->>'q' as qid, e->>'o' as oid from jsonb_array_elements(p_answers) e loop
+    begin
+      v_qid := r.qid::uuid;
+      v_oid := r.oid::uuid;
+    exception when others then
+      raise exception 'stale_questions';
+    end;
+
+    update public.options o set votes = o.votes + 1
+    where o.id = v_oid and o.question_id = v_qid;
+
+    if not found then
+      raise exception 'stale_questions';
+    end if;
+  end loop;
+
+  update public.stats set participants = participants + 1 where id = 1;
+  update public.users set voted = true where id = v_user.id;
+  return true;
+end $$;
+
+-- ارسال پیام کاربر به پشتیبانی
+create or replace function public.send_message(p_token text, p_text text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_user public.users;
+  v_text text;
+begin
+  v_user := public._require_login(p_token);
+  if v_user.role = 'admin' then
+    raise exception 'not_allowed';
+  end if;
+  v_text := btrim(coalesce(p_text, ''));
+  if v_text = '' then
+    raise exception 'empty_text';
+  end if;
+  if length(v_text) > 1000 then
+    raise exception 'too_long';
+  end if;
+  insert into public.messages (user_id, sender, text) values (v_user.id, 'user', v_text);
+  return true;
+end $$;
+
+-- پاسخ مدیر در گفت‌وگو
+create or replace function public.admin_reply(p_token text, p_user_id text, p_text text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_pid uuid;
+  v_text text;
+begin
+  perform public._require_admin(p_token);
+  v_text := btrim(coalesce(p_text, ''));
+  if v_text = '' then
+    raise exception 'empty_text';
+  end if;
+  if length(v_text) > 1000 then
+    raise exception 'too_long';
+  end if;
+  begin
+    v_pid := p_user_id::uuid;
+  exception when others then
+    raise exception 'user_not_found';
+  end;
+  if not exists (select 1 from public.users where id = v_pid and role <> 'admin') then
+    raise exception 'user_not_found';
+  end if;
+  insert into public.messages (user_id, sender, text) values (v_pid, 'admin', v_text);
+  return true;
+end $$;
+
+-- حذف چند پیام از گفت‌وگوی یک کاربر (فقط مدیر)
+create or replace function public.admin_delete_messages(p_token text, p_user_id text, p_ids jsonb)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  perform public._require_admin(p_token);
+  delete from public.messages
+  where user_id = p_user_id::uuid
+    and id in (select (x)::uuid from jsonb_array_elements_text(coalesce(p_ids, '[]'::jsonb)) as t(x));
+  return true;
+end $$;
+
+-- حذف کامل گفت‌وگوی چند کاربر (فقط مدیر)
+create or replace function public.admin_delete_conversations(p_token text, p_user_ids jsonb)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  perform public._require_admin(p_token);
+  delete from public.messages
+  where user_id in (select (x)::uuid from jsonb_array_elements_text(coalesce(p_user_ids, '[]'::jsonb)) as t(x));
+  return true;
+end $$;
+
+-- حذف حساب یک کاربر (فقط مدیر)
+create or replace function public.admin_delete_user(p_token text, p_user_id text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  perform public._require_admin(p_token);
+  delete from public.users where id = p_user_id::uuid and role <> 'admin';
+  if not found then
+    raise exception 'user_not_found';
+  end if;
+  return true;
+end $$;
+
+-- ---------- 5) دسترسی‌ها ----------
+-- توابع داخلی برای همه بسته است؛ فقط توابع اصلی برنامه برای کلید anon باز است.
+
+revoke all on function public._hash_pass(text, text) from public, anon, authenticated;
+revoke all on function public._new_salt() from public, anon, authenticated;
+revoke all on function public._check_pass(text, text) from public, anon, authenticated;
+revoke all on function public._new_token() from public, anon, authenticated;
+revoke all on function public._norm_name(text) from public, anon, authenticated;
+revoke all on function public._valid_name(text) from public, anon, authenticated;
+revoke all on function public._norm_phone(text) from public, anon, authenticated;
+revoke all on function public._user_json(public.users) from public, anon, authenticated;
+revoke all on function public._auth(text) from public, anon, authenticated;
+revoke all on function public._require_login(text) from public, anon, authenticated;
+revoke all on function public._require_admin(text) from public, anon, authenticated;
+
+revoke all on function public.app_state(text) from public, anon, authenticated;
+revoke all on function public.register_user(text, text, text) from public, anon, authenticated;
+revoke all on function public.login_user(text, text) from public, anon, authenticated;
+revoke all on function public.logout_user(text) from public, anon, authenticated;
+revoke all on function public.update_account(text, text, text, text) from public, anon, authenticated;
+revoke all on function public.delete_account(text) from public, anon, authenticated;
+revoke all on function public.add_question(text, text, jsonb) from public, anon, authenticated;
+revoke all on function public.delete_question(text, text) from public, anon, authenticated;
+revoke all on function public.clear_all(text) from public, anon, authenticated;
+revoke all on function public.submit_votes(text, jsonb) from public, anon, authenticated;
+revoke all on function public.send_message(text, text) from public, anon, authenticated;
+revoke all on function public.admin_reply(text, text, text) from public, anon, authenticated;
+revoke all on function public.admin_delete_messages(text, text, jsonb) from public, anon, authenticated;
+revoke all on function public.admin_delete_conversations(text, jsonb) from public, anon, authenticated;
+revoke all on function public.admin_delete_user(text, text) from public, anon, authenticated;
+
+grant execute on function public.app_state(text) to anon, authenticated;
+grant execute on function public.register_user(text, text, text) to anon, authenticated;
+grant execute on function public.login_user(text, text) to anon, authenticated;
+grant execute on function public.logout_user(text) to anon, authenticated;
+grant execute on function public.update_account(text, text, text, text) to anon, authenticated;
+grant execute on function public.delete_account(text) to anon, authenticated;
+grant execute on function public.add_question(text, text, jsonb) to anon, authenticated;
+grant execute on function public.delete_question(text, text) to anon, authenticated;
+grant execute on function public.clear_all(text) to anon, authenticated;
+grant execute on function public.submit_votes(text, jsonb) to anon, authenticated;
+grant execute on function public.send_message(text, text) to anon, authenticated;
+grant execute on function public.admin_reply(text, text, text) to anon, authenticated;
+grant execute on function public.admin_delete_messages(text, text, jsonb) to anon, authenticated;
+grant execute on function public.admin_delete_conversations(text, jsonb) to anon, authenticated;
+grant execute on function public.admin_delete_user(text, text) to anon, authenticated;
+
+-- ---------- 6) حساب مدیر ----------
+-- ورود مدیر: شماره 09120000000 و رمز admin1234
+-- اگر این حساب از قبل باشد، تغییر نمی‌کند (رمز جدید جایگزین نمی‌شود).
+
+insert into public.users (id, name, phone, pass_hash, role)
+values (
+  '00000000-0000-4000-8000-000000000001',
+  'مدیر سایت',
+  '09120000000',
+  public._hash_pass('admin1234', public._new_salt()),
+  'admin'
+)
+on conflict (phone) do nothing;

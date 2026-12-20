@@ -4,7 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>هم قدم با ولی | نظرسنجی</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23fbf3df'/%3E%3Cpath d='M32 10l6.5 13.2 14.6 2.1-10.5 10.3 2.5 14.5L32 43.2 18.9 50.1l2.5-14.5L10.9 25.3l14.6-2.1z' fill='%23c49a2c'/%3E%3C/svg%3E">
+<meta name="description" content="هم قدم با ولی؛ سامانه نظرسنجی آنلاین. ثبت‌نام با شماره موبایل، شرکت در نظرسنجی‌ها و ثبت نظر.">
+<link rel="icon" type="image/jpeg" href="logo2.jpg">
 <style>
   @font-face {
     font-family: 'Abar';
@@ -226,6 +227,9 @@
   .auth-logo { width: min(230px, 72%); margin: 0 auto 6px; filter: drop-shadow(0 10px 20px rgba(180, 135, 30, .18)); animation: logoIn .7s ease both; }
   .auth-card h1 { font-size: 23px; font-weight: 900; margin-top: 4px; }
   .auth-sub { color: var(--muted); font-size: 13.5px; margin: 2px 0 16px; line-height: 1.9; }
+  .auth-about { background: rgba(212,175,55,.09); border: 1px solid rgba(212,175,55,.35); border-radius: 14px; padding: 12px 14px; margin: 0 0 16px; text-align: right; line-height: 1.95; }
+  .auth-about b { display: block; color: var(--gold, #b8860b); font-size: 13.5px; margin-bottom: 4px; }
+  .auth-about p { margin: 0; color: var(--ink); font-size: 13px; }
   .auth-tabs { display: flex; gap: 4px; padding: 4px; margin-bottom: 16px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); }
   .auth-tab {
     flex: 1; padding: 8px 10px; border-radius: 999px; border: 0; background: transparent;
@@ -655,7 +659,24 @@
   .form-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
   .form-head h3 { font-size: 16px; font-weight: 800; display: inline-flex; align-items: center; gap: 8px; }
   .form-head h3 .ico { color: var(--gold); }
-  .qset-card { margin-top: 18px; position: relative; z-index: 35; }
+  .qset-overlay {
+    position: fixed; inset: 0; z-index: 60; padding: 20px; overflow-y: auto;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(25, 18, 6, .45);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    animation: fadeIn .2s ease both;
+  }
+  .qset-overlay[hidden] { display: none !important; }
+  .qset-card {
+    width: min(460px, 100%); margin: auto; position: relative; z-index: 35; text-align: right;
+    max-height: calc(100vh - 40px); overflow-y: auto;
+    background: var(--glass-strong); box-shadow: var(--shadow);
+    animation: popIn .28s cubic-bezier(.2, .9, .3, 1.2) both;
+  }
+  @media (max-width: 560px) {
+    .qset-overlay { padding: 12px; }
+    .qset-card { max-height: calc(100vh - 24px); }
+  }
   .qset-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 2px; }
   .qset-head h3 { font-size: 16px; font-weight: 800; display: inline-flex; align-items: center; gap: 8px; }
   .qset-head h3 .ico { color: var(--gold); }
@@ -695,6 +716,13 @@
     backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); pointer-events: none;
   }
   .home-type-text { white-space: normal; }
+  .home-type-text .type-gold {
+    font-weight: 900; color: var(--gold);
+    background: linear-gradient(120deg, var(--gold-deep) 0%, var(--gold) 40%, #a87c1a 60%, var(--gold) 100%);
+    background-size: 200% 100%;
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    animation: shimmer 3s linear infinite;
+  }
   .type-caret {
     display: inline-block; width: 2px; height: 1.05em; margin-right: 3px; flex: none;
     background: var(--gold); animation: caretBlink 1s steps(1) infinite;
@@ -779,6 +807,10 @@
     <img class="brand-img auth-logo" width="980" height="373" alt="لوگوی هم قدم با ولی">
     <h1>هم قدم با ولی</h1>
     <p class="auth-sub">برای شرکت در نظرسنجی، وارد حساب خود شوید یا ثبت نام کنید.</p>
+    <div class="auth-about">
+      <b>درباره سایت</b>
+      <p>«هم قدم با ولی» تشکیلاتی جهادی است که با هدف تعجیل در ظهور و فرج امام زمان (عجل الله تعالی فرجه الشریف) کارهای جهادی انجام می‌دهد. این سایت برای نظرسنجی‌ها و دیگر فعالیت‌ها طراحی شده است تا ارتباطات بین اعضا سریع تر و راحت تر انجام بشود.</p>
+    </div>
 
     <div class="setup-notice" id="setupNotice" hidden>
       <b>اتصال به سرور کامل نشده است</b>
@@ -1021,6 +1053,7 @@
 </div>
 
 <div id="modalRoot"></div>
+<div id="qsetRoot"></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script>
@@ -1889,6 +1922,7 @@
   }
 
   function renderScreen(scr) {
+    if (scr !== 'survey' || !isAdmin()) closeQSettings();
     switch (scr) {
       case 'home': renderHome(); break;
       case 'survey': renderSurveyScreen(); break;
@@ -1922,7 +1956,7 @@
       tabs.innerHTML =
         '<button type="button" class="seg-tab' + (nav.tab === 'results' ? ' active' : '') + '" data-action="set-tab" data-tab="results">' + icon('chart') + ' نتایج و تحلیل</button>' +
         '<button type="button" class="seg-tab' + (nav.tab === 'input' ? ' active' : '') + '" data-action="set-tab" data-tab="input">' + icon('plus') + ' وارد کردن سوالات</button>';
-      if (nav.tab === 'results') renderResultsInto(body);
+      if (nav.tab === 'results') { closeQSettings(); renderResultsInto(body); }
       else renderAdminInto(body);
     } else {
       tabs.hidden = true;
@@ -2020,10 +2054,43 @@
     if (menu) menu.hidden = !ui.scopeOpen;
     if (btn) btn.setAttribute('aria-expanded', ui.scopeOpen ? 'true' : 'false');
   }
+  function qSettingsModalHTML() {
+    return '<div class="qset-overlay" id="qsetOverlay">' +
+      '<div class="card form-card qset-card" id="qSettingsCard" role="dialog" aria-modal="true" aria-labelledby="qsetTitle">' +
+        '<div class="qset-head">' +
+          '<h3 id="qsetTitle">' + icon('gear') + ' تنظیمات سوال‌ها</h3>' +
+          '<button type="button" class="icon-btn" data-action="toggle-q-settings" title="بستن" aria-label="بستن">' + icon('close') + '</button>' +
+        '</div>' +
+        '<p class="quick-help">این تنظیمات برای همه کاربران اعمال می‌شود.</p>' +
+        '<div class="qset-rows">' +
+          qsetRow('optional', 'checkCircle', 'پاسخ به همه سوال‌ها لازم نیست', 'وقتی روشن باشد، کاربران می‌توانند فقط به بعضی سوال‌ها جواب دهند و لازم نیست به همه پاسخ دهند.', state.settings.optional) +
+          qsetRow('multi', 'list', 'انتخاب چند گزینه در یک سوال', 'وقتی روشن باشد، کاربر می‌تواند در هر سوال بیش از یک گزینه انتخاب کند.', state.settings.multi) +
+        '</div>' +
+        scopeBoxHTML() +
+      '</div>' +
+    '</div>';
+  }
   function applyQSettingsUI() {
-    var card = $('#qSettingsCard'), btn = $('#qSettingsBtn');
-    if (card) card.hidden = !ui.qSettingsOpen;
+    var root = $('#qsetRoot'), btn = $('#qSettingsBtn');
     if (btn) btn.setAttribute('aria-expanded', ui.qSettingsOpen ? 'true' : 'false');
+    if (!root) return;
+    if (ui.qSettingsOpen) {
+      var wasOpen = !!root.firstChild;
+      root.innerHTML = qSettingsModalHTML();
+      if (!wasOpen) {
+        var c = root.querySelector('[data-action="toggle-q-settings"]');
+        if (c) { try { c.focus(); } catch (e) {} }
+      }
+    } else {
+      root.innerHTML = '';
+      ui.scopeOpen = false;
+    }
+  }
+  function closeQSettings() {
+    if (!ui.qSettingsOpen) return;
+    ui.qSettingsOpen = false;
+    ui.scopeOpen = false;
+    applyQSettingsUI();
   }
   function saveSurveySettings() {
     var s = state.settings;
@@ -2049,6 +2116,7 @@
       state.settings.multi = !!on;
       if (!on) ui.scopeOpen = false;
     }
+    applyQSettingsUI();
     saveSurveySettings();
   }
   function handleScopeChange(t) {
@@ -2089,18 +2157,6 @@
           '<button type="button" class="btn btn-soft" data-action="toggle-quick">' + icon('sparkle') + ' وارد کردن سریع</button>' +
         '</div>' +
       '</div>' +
-      '<div class="card form-card qset-card" id="qSettingsCard"' + (ui.qSettingsOpen ? '' : ' hidden') + '>' +
-        '<div class="qset-head">' +
-          '<h3>' + icon('gear') + ' تنظیمات سوال‌ها</h3>' +
-          '<button type="button" class="icon-btn" data-action="toggle-q-settings" title="بستن" aria-label="بستن">' + icon('close') + '</button>' +
-        '</div>' +
-        '<p class="quick-help">این تنظیمات برای همه کاربران اعمال می‌شود.</p>' +
-        '<div class="qset-rows">' +
-          qsetRow('optional', 'checkCircle', 'پاسخ به همه سوال‌ها لازم نیست', 'وقتی روشن باشد، کاربران می‌توانند فقط به بعضی سوال‌ها جواب دهند و لازم نیست به همه پاسخ دهند.', state.settings.optional) +
-          qsetRow('multi', 'list', 'انتخاب چند گزینه در یک سوال', 'وقتی روشن باشد، کاربر می‌تواند در هر سوال بیش از یک گزینه انتخاب کند.', state.settings.multi) +
-        '</div>' +
-        scopeBoxHTML() +
-      '</div>' +
       '<div class="card form-card quick-card" id="quickCard" hidden>' +
         '<div class="quick-head"><h3>' + icon('sparkle') + ' وارد کردن سریع سوال‌ها</h3></div>' +
         '<p class="quick-help">چند سوال را با گزینه‌هایشان یک‌جا بنویسید؛ سایت خودش آن‌ها را جدا می‌کند. قالب هر سوال:</p>' +
@@ -2113,6 +2169,7 @@
       '<div class="card list-card"><div id="adminListWrap">' + adminListHTML() + '</div></div>';
     addOptionRow();
     addOptionRow();
+    if (ui.qSettingsOpen) applyQSettingsUI();
   }
   function handleAddQuestion() {
     var qText = $('#qText'), list = $('#optionList');
@@ -2776,6 +2833,7 @@
     var t = e.target;
     if (!t || !t.closest) return;
     if (t.classList && t.classList.contains('modal-overlay')) { closeModal(); return; }
+    if (t.id === 'qsetOverlay') { ui.qSettingsOpen = false; applyQSettingsUI(); return; }
 
     var tb = t.closest('[data-theme-toggle]');
     if (tb) {
@@ -3014,6 +3072,11 @@
     if (!t || !t.classList) return;
     if (e.key === 'Escape') {
       if (modalCb) { closeModal(); e.preventDefault(); }
+      else if (ui.qSettingsOpen) {
+        if (ui.scopeOpen) openScopeMenu(false);
+        else { ui.qSettingsOpen = false; applyQSettingsUI(); }
+        e.preventDefault();
+      }
       else if (currentUser && nav.drawer) { history.back(); e.preventDefault(); }
       return;
     }
@@ -3082,24 +3145,43 @@
 
   /* ---------- home typewriter ---------- */
   var TYPE_LINES = [
-    'در مسیر ولی، هم قدم با ولی، تا تحقق اهداف ولی',
-    'برای تعجیل در امر فرج',
-    'برای ایستادگی در برابر طاغوت زمان'
+    [
+      { t: 'در مسیر ولی، ' },
+      { t: 'هم قدم با ولی', cls: 'type-gold' },
+      { t: '، تا تحقق اهداف ولی' }
+    ],
+    [{ t: 'برای تعجیل در امر فرج' }],
+    [{ t: 'برای ایستادگی در برابر طاغوت زمان' }]
   ];
+  var TYPE_HOLD = 7000;
   var typeLine = 0, typePos = 0, typeDel = false, typeTimer = null;
+  function typeLineLen(segs) {
+    return segs.reduce(function (n, s) { return n + s.t.length; }, 0);
+  }
+  function typeLineHTML(segs, count) {
+    var left = count, html = '';
+    for (var i = 0; i < segs.length && left > 0; i++) {
+      var part = segs[i].t.slice(0, left);
+      left -= part.length;
+      if (segs[i].cls) html += '<span class="' + segs[i].cls + '">' + part + '</span>';
+      else html += part;
+    }
+    return html;
+  }
   function typeTick() {
     var el = $('#homeTypeText');
     if (!el) return;
-    var line = TYPE_LINES[typeLine];
+    var segs = TYPE_LINES[typeLine];
+    var len = typeLineLen(segs);
     var delay;
     if (!typeDel) {
       typePos++;
-      el.textContent = line.slice(0, typePos);
-      if (typePos >= line.length) { typeDel = true; delay = 2200; }
+      el.innerHTML = typeLineHTML(segs, Math.min(typePos, len));
+      if (typePos >= len) { typeDel = true; delay = TYPE_HOLD; }
       else delay = 70;
     } else {
       typePos--;
-      el.textContent = line.slice(0, typePos);
+      el.innerHTML = typeLineHTML(segs, Math.max(0, typePos));
       if (typePos <= 0) {
         typeDel = false;
         typeLine = (typeLine + 1) % TYPE_LINES.length;
@@ -3113,7 +3195,7 @@
     var el = $('#homeTypeText');
     if (!el) return;
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      el.textContent = TYPE_LINES[0];
+      el.innerHTML = typeLineHTML(TYPE_LINES[0], typeLineLen(TYPE_LINES[0]));
       return;
     }
     typeTick();

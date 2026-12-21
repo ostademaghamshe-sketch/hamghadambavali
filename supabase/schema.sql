@@ -37,6 +37,7 @@ create index if not exists options_question_idx on public.options (question_id, 
 alter table public.questions add column if not exists section text not null default 'survey' check (section in ('survey', 'exam'));
 alter table public.questions add column if not exists correct_option_id uuid references public.options(id) on delete set null;
 alter table public.questions add column if not exists qtype text not null default 'mcq' check (qtype in ('mcq', 'essay'));
+alter table public.questions add column if not exists qsettings jsonb not null default '{}'::jsonb;
 
 create table if not exists public.stats (
   id int primary key check (id = 1),
@@ -389,6 +390,7 @@ begin
         'text', q.text,
         'section', q.section,
         'qtype', q.qtype,
+        'qsettings', coalesce(q.qsettings, '{}'::jsonb),
         'correctOptionId', q.correct_option_id::text,
         'options', coalesce((
           select jsonb_agg(jsonb_build_object('id', o.id::text, 'text', o.text, 'votes', (select count(*)::int from public.votes v where v.option_id = o.id)) order by o.seq)
@@ -938,17 +940,16 @@ begin
   return true;
 end $$;
 
--- ثبت یا جایگزینی پاسخ‌های کاربر
+-- منطق مشترک ثبت پاسخ برای یک کاربر (ثبت خود کاربر یا ویرایش مدیر)
 -- پاسخ‌های قبلی کاربر حذف و پاسخ‌های جدید جایگزین می‌شوند.
 -- در سوال‌های تک‌گزینه‌ای فقط یک گزینه و در سوال‌های چندگزینه‌ای چند گزینه پذیرفته می‌شود.
-create or replace function public.submit_votes(p_token text, p_answers jsonb, p_texts jsonb default null, p_section text default null)
+create or replace function public._submit_votes_for(v_user public.users, p_answers jsonb, p_texts jsonb default null, p_section text default null)
 returns boolean
 language plpgsql
 security definer
 set search_path = public, pg_temp
 as $$
 declare
-  v_user public.users;
   v_sec text;
   v_total int;
   v_answered int;
@@ -957,13 +958,15 @@ declare
   v_optional boolean;
   v_multi boolean;
   v_multi_all boolean;
+  v_manual boolean;
+  v_q_multi boolean;
+  v_required int;
+  v_answered_required int;
   v_qid uuid;
   v_oid uuid;
   r record;
   x record;
 begin
-  v_user := public._require_login(p_token);
-
   v_sec := lower(btrim(coalesce(p_section, 'survey')));
   if v_sec = '' then v_sec := 'survey'; end if;
   if v_sec not in ('survey', 'exam') then
@@ -989,11 +992,13 @@ begin
     v_optional := coalesce(v_set.optional_answers, false);
     v_multi := coalesce(v_set.multi_answers, false);
     v_multi_all := coalesce(v_set.multi_all, true);
+    v_manual := coalesce(v_set.manual_answers, false);
   else
     select * into v_eset from public.exam_settings where id = 1;
     v_optional := coalesce(v_eset.optional_answers, false);
     v_multi := false;
     v_multi_all := false;
+    v_manual := false;
   end if;
 
   -- بررسی درستی سوال‌ها و گزینه‌ها
@@ -1022,7 +1027,7 @@ begin
     ))
     or (q.qtype <> 'essay' and (
       exists (select 1 from jsonb_array_elements(p_answers) e where e->>'q' = q.id::text)
-      or (v_sec = 'survey' and exists (
+      or (v_sec = 'survey' and coalesce((q.qsettings->>'manual')::boolean, v_manual, false) and exists (
         select 1 from jsonb_array_elements(p_texts) e
         where e->>'q' = q.id::text and btrim(coalesce(e->>'t', '')) <> ''
       ))
@@ -1033,22 +1038,76 @@ begin
     raise exception 'need_one_answer';
   end if;
 
-  if not v_optional and v_answered <> v_total then
+  -- سوال‌هایی که پاسخ دادن به آن‌ها اجباری است (تنظیم اختصاصی هر سوال، وگرنه تنظیم کلی)
+  select count(*) into v_required
+  from public.questions q
+  where q.section = v_sec
+    and not coalesce((q.qsettings->>'optional')::boolean, v_optional, false);
+
+  select count(distinct q.id) into v_answered_required
+  from public.questions q
+  where q.section = v_sec
+    and not coalesce((q.qsettings->>'optional')::boolean, v_optional, false)
+    and (
+      (q.qtype = 'essay' and exists (
+        select 1 from jsonb_array_elements(p_texts) e
+        where e->>'q' = q.id::text and btrim(coalesce(e->>'t', '')) <> ''
+      ))
+      or (q.qtype <> 'essay' and (
+        exists (select 1 from jsonb_array_elements(p_answers) e where e->>'q' = q.id::text)
+        or (v_sec = 'survey' and coalesce((q.qsettings->>'manual')::boolean, v_manual, false) and exists (
+          select 1 from jsonb_array_elements(p_texts) e
+          where e->>'q' = q.id::text and btrim(coalesce(e->>'t', '')) <> ''
+        ))
+      ))
+    );
+
+  if v_answered_required < v_required then
     raise exception 'need_all_answers';
   end if;
 
-  -- در سوال‌های تک‌گزینه‌ای فقط یک گزینه مجاز است
+  -- در سوال‌های تک‌گزینه‌ای فقط یک گزینه مجاز است (تنظیم چندگزینه‌ای اختصاصی هر سوال، وگرنه تنظیم کلی)
   for r in
     select e->>'q' as qid, count(distinct e->>'o') as n
     from jsonb_array_elements(p_answers) e
     group by e->>'q'
   loop
     if r.n > 1 then
-      if v_sec <> 'survey' or not v_multi then
+      if v_sec <> 'survey' then
+        raise exception 'single_choice_only';
+      end if;
+      select coalesce((q.qsettings->>'multi')::boolean, v_multi, false) into v_q_multi
+      from public.questions q where q.id = r.qid::uuid;
+      if not coalesce(v_q_multi, false) then
         raise exception 'single_choice_only';
       end if;
     end if;
   end loop;
+
+  -- در نظرسنجی، اگر سوال چندگزینه‌ای نباشد، پاسخ دستی و انتخاب گزینه با هم مجاز نیست
+  if v_sec = 'survey' then
+    for r in
+      select e->>'q' as qid
+      from jsonb_array_elements(p_texts) e
+      where btrim(coalesce(e->>'t', '')) <> ''
+    loop
+      begin
+        v_qid := r.qid::uuid;
+      exception when others then
+        continue;
+      end;
+      if exists (
+        select 1 from public.questions q
+        where q.id = v_qid and q.section = 'survey'
+          and coalesce((q.qsettings->>'manual')::boolean, v_manual, false)
+          and not coalesce((q.qsettings->>'multi')::boolean, v_multi, false)
+      ) and exists (
+        select 1 from jsonb_array_elements(p_answers) e where e->>'q' = r.qid
+      ) then
+        raise exception 'manual_or_option';
+      end if;
+    end loop;
+  end if;
 
   -- حذف پاسخ‌های قبلی کاربر در همین بخش
   for x in
@@ -1085,7 +1144,8 @@ begin
     if r.txt is not null and btrim(r.txt) <> '' and exists (
       select 1 from public.questions q
       where q.id = v_qid and q.section = v_sec
-        and ((v_sec = 'exam' and q.qtype = 'essay') or v_sec = 'survey')
+        and ((v_sec = 'exam' and q.qtype = 'essay')
+          or (v_sec = 'survey' and coalesce((q.qsettings->>'manual')::boolean, v_manual, false)))
     ) then
       insert into public.text_answers (user_id, question_id, text)
       values (v_user.id, v_qid, btrim(r.txt))
@@ -1114,9 +1174,19 @@ begin
   return true;
 end $$;
 
--- حذف همه پاسخ‌های کاربر (نظرسنجی یا آزمون)
--- p_section: 'survey' (پیش‌فرض)، 'exam' یا 'all'
-create or replace function public.delete_my_answers(p_token text, p_section text default null)
+-- ثبت یا جایگزینی پاسخ‌های کاربر (ورودی خود کاربر)
+create or replace function public.submit_votes(p_token text, p_answers jsonb, p_texts jsonb default null, p_section text default null)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  return public._submit_votes_for(public._require_login(p_token), p_answers, p_texts, p_section);
+end $$;
+
+-- ویرایش پاسخ‌های یک کاربر توسط مدیر
+create or replace function public.admin_submit_votes(p_token text, p_user_id text, p_answers jsonb, p_texts jsonb default null, p_section text default null)
 returns boolean
 language plpgsql
 security definer
@@ -1124,11 +1194,31 @@ set search_path = public, pg_temp
 as $$
 declare
   v_user public.users;
+begin
+  perform public._require_admin(p_token);
+  begin
+    select u.* into v_user from public.users u where u.id = p_user_id::uuid and u.role <> 'admin';
+  exception when others then
+    raise exception 'user_not_found';
+  end;
+  if v_user.id is null then
+    raise exception 'user_not_found';
+  end if;
+  return public._submit_votes_for(v_user, p_answers, p_texts, p_section);
+end $$;
+
+-- منطق مشترک حذف پاسخ‌های یک کاربر
+-- p_section: 'survey' (پیش‌فرض)، 'exam' یا 'all'
+create or replace function public._delete_answers_for(v_user public.users, p_section text default null)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
   v_sec text;
   x record;
 begin
-  v_user := public._require_login(p_token);
-
   v_sec := lower(btrim(coalesce(p_section, '')));
   if v_sec = '' then v_sec := 'survey'; end if;
   if v_sec not in ('survey', 'exam', 'all') then v_sec := 'survey'; end if;
@@ -1184,7 +1274,86 @@ begin
   return true;
 end $$;
 
--- ذخیره تنظیمات سوال‌ها (فقط مدیر)
+-- حذف همه پاسخ‌های کاربر (نظرسنجی یا آزمون)
+create or replace function public.delete_my_answers(p_token text, p_section text default null)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  return public._delete_answers_for(public._require_login(p_token), p_section);
+end $$;
+
+-- حذف پاسخ‌های یک کاربر توسط مدیر
+create or replace function public.admin_delete_user_answers(p_token text, p_user_id text, p_section text default null)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_user public.users;
+begin
+  perform public._require_admin(p_token);
+  begin
+    select u.* into v_user from public.users u where u.id = p_user_id::uuid and u.role <> 'admin';
+  exception when others then
+    raise exception 'user_not_found';
+  end;
+  if v_user.id is null then
+    raise exception 'user_not_found';
+  end if;
+  return public._delete_answers_for(v_user, p_section);
+end $$;
+
+-- بازنشانی نتایج: حذف همه پاسخ‌های یک بخش توسط مدیر
+create or replace function public.clear_results(p_token text, p_section text default null)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_sec text;
+begin
+  perform public._require_admin(p_token);
+
+  v_sec := lower(btrim(coalesce(p_section, '')));
+  if v_sec not in ('survey', 'exam', 'all') then
+    raise exception 'bad_request';
+  end if;
+
+  if v_sec in ('survey', 'all') then
+    delete from public.votes v using public.questions q
+      where v.question_id = q.id and q.section = 'survey';
+    delete from public.text_answers ta using public.questions q
+      where ta.question_id = q.id and q.section = 'survey';
+    delete from public.essay_grades g using public.questions q
+      where g.question_id = q.id and q.section = 'survey';
+    update public.options o set votes = 0 from public.questions q
+      where o.question_id = q.id and q.section = 'survey';
+    update public.users set voted = false where role <> 'admin';
+    update public.stats set participants = 0 where id = 1;
+  end if;
+
+  if v_sec in ('exam', 'all') then
+    delete from public.votes v using public.questions q
+      where v.question_id = q.id and q.section = 'exam';
+    delete from public.text_answers ta using public.questions q
+      where ta.question_id = q.id and q.section = 'exam';
+    delete from public.essay_grades g using public.questions q
+      where g.question_id = q.id and q.section = 'exam';
+    update public.options o set votes = 0 from public.questions q
+      where o.question_id = q.id and q.section = 'exam';
+  end if;
+
+  return true;
+end $$;
+
+-- ذخیره تنظیمات کلی نظرسنجی (فقط مدیر)
+-- p_clear: گزینه‌هایی که باید تنظیم اختصاصی آن‌ها از همه سوال‌ها پاک شود (برای اعمال روی همه)
+drop function if exists public.save_survey_settings(text, boolean, boolean, boolean, jsonb, boolean, boolean, jsonb);
 create or replace function public.save_survey_settings(
   p_token text,
   p_optional boolean,
@@ -1193,7 +1362,8 @@ create or replace function public.save_survey_settings(
   p_multi_ids jsonb,
   p_manual boolean default false,
   p_manual_all boolean default true,
-  p_manual_ids jsonb default '[]'::jsonb
+  p_manual_ids jsonb default '[]'::jsonb,
+  p_clear jsonb default '[]'::jsonb
 )
 returns boolean
 language plpgsql
@@ -1201,25 +1371,17 @@ security definer
 set search_path = public, pg_temp
 as $$
 declare
-  v_ids jsonb;
-  v_mids jsonb;
+  v_clear jsonb;
+  k text;
 begin
   perform public._require_admin(p_token);
 
-  if p_multi_ids is null or jsonb_typeof(p_multi_ids) <> 'array' then
-    v_ids := '[]'::jsonb;
+  if p_clear is null or jsonb_typeof(p_clear) <> 'array' then
+    v_clear := '[]'::jsonb;
   else
-    select coalesce(jsonb_agg(distinct x), '[]'::jsonb) into v_ids
-    from jsonb_array_elements_text(p_multi_ids) as t(x)
-    where length(x) <= 64;
-  end if;
-
-  if p_manual_ids is null or jsonb_typeof(p_manual_ids) <> 'array' then
-    v_mids := '[]'::jsonb;
-  else
-    select coalesce(jsonb_agg(distinct x), '[]'::jsonb) into v_mids
-    from jsonb_array_elements_text(p_manual_ids) as t(x)
-    where length(x) <= 64;
+    select coalesce(jsonb_agg(distinct x), '[]'::jsonb) into v_clear
+    from jsonb_array_elements_text(p_clear) as t(x)
+    where x in ('optional', 'multi', 'manual');
   end if;
 
   insert into public.survey_settings (id, optional_answers, multi_answers, multi_all, multi_ids, manual_answers, manual_all, manual_ids)
@@ -1233,11 +1395,30 @@ begin
     manual_all = true,
     manual_ids = '[]'::jsonb;
 
+  -- گزینه‌هایی که برای «همه سوال‌ها» اعمال شده‌اند: تنظیم اختصاصی‌شان از سوال‌ها پاک می‌شود
+  for k in select jsonb_array_elements_text(v_clear) loop
+    update public.questions q
+    set qsettings = coalesce(q.qsettings, '{}'::jsonb) - k
+    where q.section = 'survey';
+  end loop;
+
+  -- اگر مقدار اختصاصی سوال با مقدار کلی برابر شد، دیگر لازم نیست ذخیره شود
+  update public.questions q
+  set qsettings = q.qsettings - t.k
+  from unnest(array['optional', 'multi', 'manual']) as t(k)
+  where q.section = 'survey' and (q.qsettings ? t.k)
+    and (q.qsettings->>t.k)::boolean = case t.k
+      when 'optional' then coalesce(p_optional, false)
+      when 'multi' then coalesce(p_multi, false)
+      else coalesce(p_manual, false)
+    end;
+
   return true;
 end $$;
 
--- ذخیره تنظیمات آزمون (فقط مدیر)
-create or replace function public.save_exam_settings(p_token text, p_optional boolean)
+-- ذخیره تنظیمات کلی آزمون (فقط مدیر)
+drop function if exists public.save_exam_settings(text, boolean);
+create or replace function public.save_exam_settings(p_token text, p_optional boolean, p_clear jsonb default '[]'::jsonb)
 returns boolean
 language plpgsql
 security definer
@@ -1248,6 +1429,59 @@ begin
   insert into public.exam_settings (id, optional_answers)
   values (1, coalesce(p_optional, false))
   on conflict (id) do update set optional_answers = excluded.optional_answers;
+
+  if p_clear is not null and jsonb_typeof(p_clear) = 'array' and p_clear ? 'optional' then
+    update public.questions q
+    set qsettings = coalesce(q.qsettings, '{}'::jsonb) - 'optional'
+    where q.section = 'exam';
+  end if;
+
+  update public.questions q
+  set qsettings = q.qsettings - 'optional'
+  where q.section = 'exam' and (q.qsettings ? 'optional')
+    and (q.qsettings->>'optional')::boolean = coalesce(p_optional, false);
+
+  return true;
+end $$;
+
+-- ذخیره تنظیمات اختصاصی یک سوال (فقط مدیر)
+-- کلیدهای مجاز: نظرسنجی (optional, multi, manual) و آزمون (optional)
+drop function if exists public.save_question_settings(text, text, jsonb);
+create or replace function public.save_question_settings(p_token text, p_question_id text, p_settings jsonb)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_qid uuid;
+  v_sec text;
+  v_out jsonb := '{}'::jsonb;
+  k text;
+begin
+  perform public._require_admin(p_token);
+  begin
+    v_qid := p_question_id::uuid;
+  exception when others then
+    raise exception 'bad_request';
+  end;
+  select q.section into v_sec from public.questions q where q.id = v_qid;
+  if v_sec is null then
+    raise exception 'not_found';
+  end if;
+
+  if p_settings is not null and jsonb_typeof(p_settings) = 'object' then
+    for k in select jsonb_object_keys(p_settings) loop
+      if jsonb_typeof(p_settings -> k) = 'boolean' and (
+        (v_sec = 'exam' and k = 'optional')
+        or (v_sec = 'survey' and k in ('optional', 'multi', 'manual'))
+      ) then
+        v_out := v_out || jsonb_build_object(k, (p_settings ->> k)::boolean);
+      end if;
+    end loop;
+  end if;
+
+  update public.questions set qsettings = v_out where id = v_qid;
   return true;
 end $$;
 
@@ -1418,10 +1652,16 @@ revoke all on function public.add_question(text, text, jsonb, text, text, intege
 revoke all on function public.delete_question(text, text) from public, anon, authenticated;
 revoke all on function public.set_question_correct(text, text, text) from public, anon, authenticated;
 revoke all on function public.clear_all(text) from public, anon, authenticated;
+revoke all on function public._submit_votes_for(public.users, jsonb, jsonb, text) from public, anon, authenticated;
+revoke all on function public._delete_answers_for(public.users, text) from public, anon, authenticated;
 revoke all on function public.submit_votes(text, jsonb, jsonb, text) from public, anon, authenticated;
+revoke all on function public.admin_submit_votes(text, text, jsonb, jsonb, text) from public, anon, authenticated;
 revoke all on function public.delete_my_answers(text, text) from public, anon, authenticated;
-revoke all on function public.save_survey_settings(text, boolean, boolean, boolean, jsonb, boolean, boolean, jsonb) from public, anon, authenticated;
-revoke all on function public.save_exam_settings(text, boolean) from public, anon, authenticated;
+revoke all on function public.admin_delete_user_answers(text, text, text) from public, anon, authenticated;
+revoke all on function public.clear_results(text, text) from public, anon, authenticated;
+revoke all on function public.save_survey_settings(text, boolean, boolean, boolean, jsonb, boolean, boolean, jsonb, jsonb) from public, anon, authenticated;
+revoke all on function public.save_exam_settings(text, boolean, jsonb) from public, anon, authenticated;
+revoke all on function public.save_question_settings(text, text, jsonb) from public, anon, authenticated;
 revoke all on function public.grade_essay(text, text, text, numeric) from public, anon, authenticated;
 revoke all on function public.send_message(text, text) from public, anon, authenticated;
 revoke all on function public.admin_reply(text, text, text) from public, anon, authenticated;
@@ -1443,9 +1683,13 @@ grant execute on function public.set_question_correct(text, text, text) to anon,
 grant execute on function public.reorder_questions(text, jsonb) to anon, authenticated;
 grant execute on function public.clear_all(text) to anon, authenticated;
 grant execute on function public.submit_votes(text, jsonb, jsonb, text) to anon, authenticated;
+grant execute on function public.admin_submit_votes(text, text, jsonb, jsonb, text) to anon, authenticated;
 grant execute on function public.delete_my_answers(text, text) to anon, authenticated;
-grant execute on function public.save_survey_settings(text, boolean, boolean, boolean, jsonb, boolean, boolean, jsonb) to anon, authenticated;
-grant execute on function public.save_exam_settings(text, boolean) to anon, authenticated;
+grant execute on function public.admin_delete_user_answers(text, text, text) to anon, authenticated;
+grant execute on function public.clear_results(text, text) to anon, authenticated;
+grant execute on function public.save_survey_settings(text, boolean, boolean, boolean, jsonb, boolean, boolean, jsonb, jsonb) to anon, authenticated;
+grant execute on function public.save_exam_settings(text, boolean, jsonb) to anon, authenticated;
+grant execute on function public.save_question_settings(text, text, jsonb) to anon, authenticated;
 grant execute on function public.grade_essay(text, text, text, numeric) to anon, authenticated;
 grant execute on function public.send_message(text, text) to anon, authenticated;
 grant execute on function public.admin_reply(text, text, text) to anon, authenticated;

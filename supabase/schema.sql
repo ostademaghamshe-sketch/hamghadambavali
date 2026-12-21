@@ -36,6 +36,7 @@ create index if not exists options_question_idx on public.options (question_id, 
 
 alter table public.questions add column if not exists section text not null default 'survey' check (section in ('survey', 'exam'));
 alter table public.questions add column if not exists correct_option_id uuid references public.options(id) on delete set null;
+alter table public.questions add column if not exists qtype text not null default 'mcq' check (qtype in ('mcq', 'essay'));
 
 create table if not exists public.stats (
   id int primary key check (id = 1),
@@ -59,6 +60,22 @@ insert into public.survey_settings (id) values (1) on conflict (id) do nothing;
 alter table public.survey_settings add column if not exists manual_answers boolean not null default false;
 alter table public.survey_settings add column if not exists manual_all boolean not null default true;
 alter table public.survey_settings add column if not exists manual_ids jsonb not null default '[]'::jsonb;
+
+-- تنظیمات آزمون (فقط مدیر تغییر می‌دهد)
+create table if not exists public.exam_settings (
+  id int primary key check (id = 1),
+  optional_answers boolean not null default false
+);
+insert into public.exam_settings (id) values (1) on conflict (id) do nothing;
+
+-- نمره‌های سوال‌های تشریحی (فقط مدیر ثبت می‌کند)
+create table if not exists public.essay_grades (
+  user_id uuid not null references public.users(id) on delete cascade,
+  question_id uuid not null references public.questions(id) on delete cascade,
+  score numeric(5,2) not null check (score >= 0 and score <= 100),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, question_id)
+);
 
 -- پاسخ‌های هر کاربر (برای جایگزینی پاسخ قبلی هنگام ثبت دوباره)
 create table if not exists public.votes (
@@ -124,8 +141,10 @@ alter table public.survey_settings enable row level security;
 alter table public.votes enable row level security;
 alter table public.otp_codes enable row level security;
 alter table public.text_answers enable row level security;
+alter table public.exam_settings enable row level security;
+alter table public.essay_grades enable row level security;
 
-revoke all on table public.users, public.questions, public.options, public.stats, public.messages, public.sessions, public.survey_settings, public.votes, public.otp_codes, public.text_answers from anon, authenticated;
+revoke all on table public.users, public.questions, public.options, public.stats, public.messages, public.sessions, public.survey_settings, public.votes, public.otp_codes, public.text_answers, public.exam_settings, public.essay_grades from anon, authenticated;
 revoke all on sequence public.questions_ord_seq, public.messages_ord_seq, public.otp_codes_id_seq from anon, authenticated;
 
 -- ---------- 3) توابع کمکی داخلی ----------
@@ -353,6 +372,7 @@ declare
   v_msgs jsonb;
   v_participants int;
   v_settings jsonb;
+  v_exam_settings jsonb;
   v_my_votes jsonb;
   v_self jsonb;
   v_user_votes jsonb;
@@ -368,6 +388,7 @@ begin
         'id', q.id::text,
         'text', q.text,
         'section', q.section,
+        'qtype', q.qtype,
         'correctOptionId', q.correct_option_id::text,
         'options', coalesce((
           select jsonb_agg(jsonb_build_object('id', o.id::text, 'text', o.text, 'votes', (select count(*)::int from public.votes v where v.option_id = o.id)) order by o.seq)
@@ -393,6 +414,11 @@ begin
   into v_settings
   from public.survey_settings s where s.id = 1;
   v_settings := coalesce(v_settings, '{"optional": false, "multi": false, "multiAll": true, "multiIds": [], "manual": false, "manualAll": true, "manualIds": []}'::jsonb);
+
+  select jsonb_build_object('optional', s.optional_answers)
+  into v_exam_settings
+  from public.exam_settings s where s.id = 1;
+  v_exam_settings := coalesce(v_exam_settings, '{"optional": false}'::jsonb);
 
   if v_user.id is null then
     return jsonb_build_object('questions', v_questions, 'participants', v_participants);
@@ -427,14 +453,16 @@ begin
         select jsonb_agg(x.obj order by x.created_at)
         from (
           select v.created_at as created_at,
-                 jsonb_build_object('q', v.question_id::text, 'o', v.option_id::text, 't', ta.text) as obj
+                 jsonb_build_object('q', v.question_id::text, 'o', v.option_id::text, 't', ta.text, 'g', g.score) as obj
           from public.votes v
           left join public.text_answers ta on ta.user_id = v.user_id and ta.question_id = v.question_id
+          left join public.essay_grades g on g.user_id = v.user_id and g.question_id = v.question_id
           where v.user_id = u.id
           union all
           select ta.created_at as created_at,
-                 jsonb_build_object('q', ta.question_id::text, 'o', null, 't', ta.text) as obj
+                 jsonb_build_object('q', ta.question_id::text, 'o', null, 't', ta.text, 'g', g.score) as obj
           from public.text_answers ta
+          left join public.essay_grades g on g.user_id = ta.user_id and g.question_id = ta.question_id
           where ta.user_id = u.id
             and not exists (select 1 from public.votes v where v.user_id = ta.user_id and v.question_id = ta.question_id)
         ) x
@@ -449,6 +477,7 @@ begin
       'users', v_users,
       'chats', v_chats,
       'settings', v_settings,
+      'examSettings', v_exam_settings,
       'userVotes', v_user_votes,
       'user', v_self
     );
@@ -458,14 +487,16 @@ begin
   into v_my_votes
   from (
     select v.created_at as created_at,
-           jsonb_build_object('q', v.question_id::text, 'o', v.option_id::text, 't', ta.text) as obj
+           jsonb_build_object('q', v.question_id::text, 'o', v.option_id::text, 't', ta.text, 'g', g.score) as obj
     from public.votes v
     left join public.text_answers ta on ta.user_id = v.user_id and ta.question_id = v.question_id
+    left join public.essay_grades g on g.user_id = v.user_id and g.question_id = v.question_id
     where v.user_id = v_user.id
     union all
     select ta.created_at as created_at,
-           jsonb_build_object('q', ta.question_id::text, 'o', null, 't', ta.text) as obj
+           jsonb_build_object('q', ta.question_id::text, 'o', null, 't', ta.text, 'g', g.score) as obj
     from public.text_answers ta
+    left join public.essay_grades g on g.user_id = ta.user_id and g.question_id = ta.question_id
     where ta.user_id = v_user.id
       and not exists (select 1 from public.votes v where v.user_id = ta.user_id and v.question_id = ta.question_id)
   ) x;
@@ -484,6 +515,7 @@ begin
     'questions', v_questions,
     'participants', v_participants,
     'settings', v_settings,
+    'examSettings', v_exam_settings,
     'myVotes', v_my_votes,
     'users', jsonb_build_array(v_self),
     'chats', case when jsonb_array_length(v_msgs) > 0
@@ -744,7 +776,12 @@ begin
 end $$;
 
 -- افزودن سوال (فقط مدیر)
-create or replace function public.add_question(p_token text, p_text text, p_options jsonb, p_section text default 'survey', p_correct text default null, p_correct_index int default null)
+drop function if exists public.add_question(text, text, jsonb);
+drop function if exists public.add_question(text, text, jsonb, text);
+drop function if exists public.add_question(text, text, jsonb, text, text);
+drop function if exists public.add_question(text, text, jsonb, text, text, integer);
+
+create or replace function public.add_question(p_token text, p_text text, p_options jsonb, p_section text default 'survey', p_correct text default null, p_correct_index int default null, p_qtype text default 'mcq')
 returns text
 language plpgsql
 security definer
@@ -754,6 +791,7 @@ declare
   v_admin public.users;
   v_text text;
   v_section text;
+  v_qtype text;
   v_qid uuid;
   v_opt text;
   v_seq int := 0;
@@ -766,16 +804,28 @@ begin
   if v_text = '' then
     raise exception 'empty_question';
   end if;
-  if p_options is null or jsonb_typeof(p_options) <> 'array' then
-    raise exception 'need_two_options';
-  end if;
 
   v_section := lower(btrim(coalesce(p_section, 'survey')));
   if v_section not in ('survey', 'exam') then
     v_section := 'survey';
   end if;
 
-  insert into public.questions (text, section) values (v_text, v_section) returning id into v_qid;
+  v_qtype := lower(btrim(coalesce(p_qtype, 'mcq')));
+  if v_qtype not in ('mcq', 'essay') or v_section <> 'exam' then
+    v_qtype := 'mcq';
+  end if;
+
+  if v_qtype = 'mcq' then
+    if p_options is null or jsonb_typeof(p_options) <> 'array' then
+      raise exception 'need_two_options';
+    end if;
+  end if;
+
+  insert into public.questions (text, section, qtype) values (v_text, v_section, v_qtype) returning id into v_qid;
+
+  if v_qtype = 'essay' then
+    return v_qid::text;
+  end if;
 
   for v_opt in select btrim(x) from jsonb_array_elements_text(p_options) as t(x) loop
     if v_opt <> '' then
@@ -899,9 +949,11 @@ set search_path = public, pg_temp
 as $$
 declare
   v_user public.users;
+  v_sec text;
   v_total int;
   v_answered int;
   v_set public.survey_settings;
+  v_eset public.exam_settings;
   v_optional boolean;
   v_multi boolean;
   v_multi_all boolean;
@@ -912,23 +964,37 @@ declare
 begin
   v_user := public._require_login(p_token);
 
-  if p_section is null or btrim(p_section) = '' then
-    select count(*) into v_total from public.questions;
-  else
-    select count(*) into v_total from public.questions where section = p_section;
+  v_sec := lower(btrim(coalesce(p_section, 'survey')));
+  if v_sec = '' then v_sec := 'survey'; end if;
+  if v_sec not in ('survey', 'exam') then
+    raise exception 'bad_request';
   end if;
+
+  select count(*) into v_total from public.questions where section = v_sec;
   if v_total = 0 then
     raise exception 'no_questions';
   end if;
 
-  if p_answers is null or jsonb_typeof(p_answers) <> 'array' then
+  if p_answers is null then p_answers := '[]'::jsonb; end if;
+  if jsonb_typeof(p_answers) <> 'array' then
+    raise exception 'bad_request';
+  end if;
+  if p_texts is null then p_texts := '[]'::jsonb; end if;
+  if jsonb_typeof(p_texts) <> 'array' then
     raise exception 'bad_request';
   end if;
 
-  select * into v_set from public.survey_settings where id = 1;
-  v_optional := coalesce(v_set.optional_answers, false);
-  v_multi := coalesce(v_set.multi_answers, false);
-  v_multi_all := coalesce(v_set.multi_all, true);
+  if v_sec = 'survey' then
+    select * into v_set from public.survey_settings where id = 1;
+    v_optional := coalesce(v_set.optional_answers, false);
+    v_multi := coalesce(v_set.multi_answers, false);
+    v_multi_all := coalesce(v_set.multi_all, true);
+  else
+    select * into v_eset from public.exam_settings where id = 1;
+    v_optional := coalesce(v_eset.optional_answers, false);
+    v_multi := false;
+    v_multi_all := false;
+  end if;
 
   -- بررسی درستی سوال‌ها و گزینه‌ها
   for r in select distinct e->>'q' as qid, e->>'o' as oid from jsonb_array_elements(p_answers) e loop
@@ -938,24 +1004,30 @@ begin
     exception when others then
       raise exception 'stale_questions';
     end;
-    if not exists (select 1 from public.options o where o.id = v_oid and o.question_id = v_qid) then
+    if not exists (
+      select 1 from public.options o join public.questions q on q.id = o.question_id
+      where o.id = v_oid and o.question_id = v_qid and q.section = v_sec and q.qtype <> 'essay'
+    ) then
       raise exception 'stale_questions';
     end if;
   end loop;
 
-  if p_section is null or btrim(p_section) = '' then
-    select count(distinct q.id) into v_answered
-    from public.questions q
-    where q.id::text in (select e->>'q' from jsonb_array_elements(p_answers) e)
-       or q.id::text in (select e->>'q' from jsonb_array_elements(coalesce(p_texts, '[]'::jsonb)) e);
-  else
-    select count(distinct q.id) into v_answered
-    from public.questions q
-    where q.section = p_section and (
-          q.id::text in (select e->>'q' from jsonb_array_elements(p_answers) e)
-       or q.id::text in (select e->>'q' from jsonb_array_elements(coalesce(p_texts, '[]'::jsonb)) e)
-    );
-  end if;
+  -- شمارش سوال‌های پاسخ‌داده‌شده در همان بخش
+  select count(distinct q.id) into v_answered
+  from public.questions q
+  where q.section = v_sec and (
+    (q.qtype = 'essay' and exists (
+      select 1 from jsonb_array_elements(p_texts) e
+      where e->>'q' = q.id::text and btrim(coalesce(e->>'t', '')) <> ''
+    ))
+    or (q.qtype <> 'essay' and (
+      exists (select 1 from jsonb_array_elements(p_answers) e where e->>'q' = q.id::text)
+      or (v_sec = 'survey' and exists (
+        select 1 from jsonb_array_elements(p_texts) e
+        where e->>'q' = q.id::text and btrim(coalesce(e->>'t', '')) <> ''
+      ))
+    ))
+  );
 
   if v_answered = 0 then
     raise exception 'need_one_answer';
@@ -972,34 +1044,27 @@ begin
     group by e->>'q'
   loop
     if r.n > 1 then
-      if not v_multi then
-        raise exception 'single_choice_only';
-      end if;
-      if not v_multi_all and not exists (
-        select 1 from jsonb_array_elements_text(coalesce(v_set.multi_ids, '[]'::jsonb)) t(x)
-        where t.x = r.qid
-      ) then
+      if v_sec <> 'survey' or not v_multi then
         raise exception 'single_choice_only';
       end if;
     end if;
   end loop;
 
-  -- حذف پاسخ‌های قبلی کاربر (در بخش مشخص)
-  if p_section is null or btrim(p_section) = '' then
-    for x in select option_id from public.votes where user_id = v_user.id loop
-      update public.options set votes = greatest(votes - 1, 0) where id = x.option_id;
-    end loop;
-    delete from public.votes where user_id = v_user.id;
-    delete from public.text_answers where user_id = v_user.id;
-  else
-    for x in select v.option_id from public.votes v join public.questions q on q.id = v.question_id where v.user_id = v_user.id and q.section = p_section loop
-      update public.options set votes = greatest(votes - 1, 0) where id = x.option_id;
-    end loop;
-    delete from public.votes v using public.questions q where v.user_id = v_user.id and v.question_id = q.id and q.section = p_section;
-    delete from public.text_answers ta using public.questions q where ta.user_id = v_user.id and ta.question_id = q.id and q.section = p_section;
-  end if;
+  -- حذف پاسخ‌های قبلی کاربر در همین بخش
+  for x in
+    select v.option_id from public.votes v join public.questions q on q.id = v.question_id
+    where v.user_id = v_user.id and q.section = v_sec
+  loop
+    update public.options set votes = greatest(votes - 1, 0) where id = x.option_id;
+  end loop;
+  delete from public.votes v using public.questions q
+    where v.user_id = v_user.id and v.question_id = q.id and q.section = v_sec;
+  delete from public.text_answers ta using public.questions q
+    where ta.user_id = v_user.id and ta.question_id = q.id and q.section = v_sec;
+  delete from public.essay_grades g using public.questions q
+    where g.user_id = v_user.id and g.question_id = q.id and q.section = v_sec;
 
-  -- ثبت پاسخ‌های جدید
+  -- ثبت پاسخ‌های گزینه‌ای جدید
   for r in select distinct e->>'q' as qid, e->>'o' as oid from jsonb_array_elements(p_answers) e loop
     v_qid := r.qid::uuid;
     v_oid := r.oid::uuid;
@@ -1010,20 +1075,35 @@ begin
     where o.id = v_oid and o.question_id = v_qid;
   end loop;
 
-  -- ثبت پاسخ‌های متنی (دستی)
-  if p_texts is not null and jsonb_typeof(p_texts) = 'array' then
-    for r in select e->>'q' as qid, e->>'t' as txt from jsonb_array_elements(p_texts) e loop
-      begin
-        v_qid := r.qid::uuid;
-      exception when others then
-        continue;
-      end;
-      if r.txt is not null and btrim(r.txt) <> '' and exists (select 1 from public.questions q where q.id = v_qid) then
-        insert into public.text_answers (user_id, question_id, text)
-        values (v_user.id, v_qid, btrim(r.txt))
-        on conflict (user_id, question_id) do update set text = excluded.text;
-      end if;
-    end loop;
+  -- ثبت پاسخ‌های متنی (دستی نظرسنجی یا تشریحی آزمون)
+  for r in select e->>'q' as qid, e->>'t' as txt from jsonb_array_elements(p_texts) e loop
+    begin
+      v_qid := r.qid::uuid;
+    exception when others then
+      continue;
+    end;
+    if r.txt is not null and btrim(r.txt) <> '' and exists (
+      select 1 from public.questions q
+      where q.id = v_qid and q.section = v_sec
+        and ((v_sec = 'exam' and q.qtype = 'essay') or v_sec = 'survey')
+    ) then
+      insert into public.text_answers (user_id, question_id, text)
+      values (v_user.id, v_qid, btrim(r.txt))
+      on conflict (user_id, question_id) do update set text = excluded.text;
+    end if;
+  end loop;
+
+  -- در آزمون، هر سوال تشریحی که کاربر پاسخ نداده نمره ۰ می‌گیرد
+  if v_sec = 'exam' then
+    insert into public.essay_grades (user_id, question_id, score, updated_at)
+    select v_user.id, q.id, 0, now()
+    from public.questions q
+    where q.section = 'exam' and q.qtype = 'essay'
+      and not exists (
+        select 1 from public.text_answers ta
+        where ta.user_id = v_user.id and ta.question_id = q.id and btrim(ta.text) <> ''
+      )
+    on conflict (user_id, question_id) do update set score = 0, updated_at = now();
   end if;
 
   if not v_user.voted then
@@ -1066,6 +1146,8 @@ begin
       where v.user_id = v_user.id and v.question_id = q.id and q.section = 'exam';
     delete from public.text_answers ta using public.questions q
       where ta.user_id = v_user.id and ta.question_id = q.id and q.section = 'exam';
+    delete from public.essay_grades g using public.questions q
+      where g.user_id = v_user.id and g.question_id = q.id and q.section = 'exam';
   end if;
 
   if v_sec in ('survey', 'all') then
@@ -1081,6 +1163,8 @@ begin
       where v.user_id = v_user.id and v.question_id = q.id and q.section = 'survey';
     delete from public.text_answers ta using public.questions q
       where ta.user_id = v_user.id and ta.question_id = q.id and q.section = 'survey';
+    delete from public.essay_grades g using public.questions q
+      where g.user_id = v_user.id and g.question_id = q.id and q.section = 'survey';
 
     -- اگر هیچ پاسخ نظرسنجی باقی نماند، وضعیت شرکت را به‌روز کن
     if not exists (
@@ -1139,16 +1223,68 @@ begin
   end if;
 
   insert into public.survey_settings (id, optional_answers, multi_answers, multi_all, multi_ids, manual_answers, manual_all, manual_ids)
-  values (1, coalesce(p_optional, false), coalesce(p_multi, false), coalesce(p_multi_all, true), v_ids, coalesce(p_manual, false), coalesce(p_manual_all, true), v_mids)
+  values (1, coalesce(p_optional, false), coalesce(p_multi, false), true, '[]'::jsonb, coalesce(p_manual, false), true, '[]'::jsonb)
   on conflict (id) do update set
     optional_answers = excluded.optional_answers,
     multi_answers = excluded.multi_answers,
-    multi_all = excluded.multi_all,
-    multi_ids = excluded.multi_ids,
+    multi_all = true,
+    multi_ids = '[]'::jsonb,
     manual_answers = excluded.manual_answers,
-    manual_all = excluded.manual_all,
-    manual_ids = excluded.manual_ids;
+    manual_all = true,
+    manual_ids = '[]'::jsonb;
 
+  return true;
+end $$;
+
+-- ذخیره تنظیمات آزمون (فقط مدیر)
+create or replace function public.save_exam_settings(p_token text, p_optional boolean)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  perform public._require_admin(p_token);
+  insert into public.exam_settings (id, optional_answers)
+  values (1, coalesce(p_optional, false))
+  on conflict (id) do update set optional_answers = excluded.optional_answers;
+  return true;
+end $$;
+
+-- ثبت نمره پاسخ تشریحی (فقط مدیر، نمره ۰ تا ۱۰۰ با گام ۰.۵)
+create or replace function public.grade_essay(p_token text, p_user_id text, p_question_id text, p_score numeric)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid uuid;
+  v_qid uuid;
+begin
+  perform public._require_admin(p_token);
+  begin
+    v_uid := p_user_id::uuid;
+    v_qid := p_question_id::uuid;
+  exception when others then
+    raise exception 'bad_request';
+  end;
+  if not exists (select 1 from public.questions q where q.id = v_qid and q.section = 'exam' and q.qtype = 'essay') then
+    raise exception 'not_essay';
+  end if;
+  if not exists (select 1 from public.text_answers ta where ta.user_id = v_uid and ta.question_id = v_qid and btrim(ta.text) <> '') then
+    raise exception 'answer_not_found';
+  end if;
+  if p_score is null then
+    delete from public.essay_grades where user_id = v_uid and question_id = v_qid;
+    return true;
+  end if;
+  if p_score < 0 or p_score > 100 or (p_score * 2) <> trunc(p_score * 2) then
+    raise exception 'bad_score';
+  end if;
+  insert into public.essay_grades (user_id, question_id, score, updated_at)
+  values (v_uid, v_qid, p_score, now())
+  on conflict (user_id, question_id) do update set score = excluded.score, updated_at = now();
   return true;
 end $$;
 
@@ -1278,13 +1414,15 @@ revoke all on function public.login_user(text, text) from public, anon, authenti
 revoke all on function public.logout_user(text) from public, anon, authenticated;
 revoke all on function public.update_account(text, text, text, text) from public, anon, authenticated;
 revoke all on function public.delete_account(text) from public, anon, authenticated;
-revoke all on function public.add_question(text, text, jsonb, text, text, integer) from public, anon, authenticated;
+revoke all on function public.add_question(text, text, jsonb, text, text, integer, text) from public, anon, authenticated;
 revoke all on function public.delete_question(text, text) from public, anon, authenticated;
 revoke all on function public.set_question_correct(text, text, text) from public, anon, authenticated;
 revoke all on function public.clear_all(text) from public, anon, authenticated;
 revoke all on function public.submit_votes(text, jsonb, jsonb, text) from public, anon, authenticated;
 revoke all on function public.delete_my_answers(text, text) from public, anon, authenticated;
 revoke all on function public.save_survey_settings(text, boolean, boolean, boolean, jsonb, boolean, boolean, jsonb) from public, anon, authenticated;
+revoke all on function public.save_exam_settings(text, boolean) from public, anon, authenticated;
+revoke all on function public.grade_essay(text, text, text, numeric) from public, anon, authenticated;
 revoke all on function public.send_message(text, text) from public, anon, authenticated;
 revoke all on function public.admin_reply(text, text, text) from public, anon, authenticated;
 revoke all on function public.admin_delete_messages(text, text, jsonb) from public, anon, authenticated;
@@ -1299,7 +1437,7 @@ grant execute on function public.login_user(text, text) to anon, authenticated;
 grant execute on function public.logout_user(text) to anon, authenticated;
 grant execute on function public.update_account(text, text, text, text) to anon, authenticated;
 grant execute on function public.delete_account(text) to anon, authenticated;
-grant execute on function public.add_question(text, text, jsonb, text, text, integer) to anon, authenticated;
+grant execute on function public.add_question(text, text, jsonb, text, text, integer, text) to anon, authenticated;
 grant execute on function public.delete_question(text, text) to anon, authenticated;
 grant execute on function public.set_question_correct(text, text, text) to anon, authenticated;
 grant execute on function public.reorder_questions(text, jsonb) to anon, authenticated;
@@ -1307,6 +1445,8 @@ grant execute on function public.clear_all(text) to anon, authenticated;
 grant execute on function public.submit_votes(text, jsonb, jsonb, text) to anon, authenticated;
 grant execute on function public.delete_my_answers(text, text) to anon, authenticated;
 grant execute on function public.save_survey_settings(text, boolean, boolean, boolean, jsonb, boolean, boolean, jsonb) to anon, authenticated;
+grant execute on function public.save_exam_settings(text, boolean) to anon, authenticated;
+grant execute on function public.grade_essay(text, text, text, numeric) to anon, authenticated;
 grant execute on function public.send_message(text, text) to anon, authenticated;
 grant execute on function public.admin_reply(text, text, text) to anon, authenticated;
 grant execute on function public.admin_delete_messages(text, text, jsonb) to anon, authenticated;

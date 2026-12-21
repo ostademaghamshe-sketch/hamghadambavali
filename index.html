@@ -109,6 +109,13 @@
   .bg-decor .o2 { width: 360px; height: 360px; background: var(--orb-2); bottom: -130px; left: -100px; animation-duration: 21s; animation-direction: alternate-reverse; }
   .bg-decor .o3 { width: 240px; height: 240px; background: var(--orb-3); top: 44%; left: 16%; animation-duration: 26s; }
 
+  /* ---------- done screen ---------- */
+  .done-screen { text-align: center; padding: 46px 24px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .done-check { width: 108px; height: 108px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--gold-grad); color: var(--on-gold); box-shadow: 0 16px 34px rgba(185, 140, 35, .3); margin-bottom: 6px; animation: popIn .45s cubic-bezier(.2, .9, .3, 1.1) both; }
+  .done-check .ico { width: 58px; height: 58px; stroke-width: 3; }
+  .done-screen h3 { font-size: 24px; font-weight: 900; color: var(--gold-deep); margin: 0; }
+  .done-screen p { color: var(--muted); margin: 0 0 12px; }
+
   /* ---------- header ---------- */
   .site-header {
     position: sticky; top: 0; z-index: 30;
@@ -427,6 +434,18 @@
   .per-user-line { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: 13px; }
   .per-user-q { flex: 1; color: var(--ink-soft); }
   .per-user-a { font-weight: 700; color: var(--gold-deep); white-space: nowrap; }
+  .per-user-a.wrap { white-space: normal; text-align: left; }
+  .per-user-line.unanswered { opacity: .5; }
+  .per-user-line.unanswered .per-user-a { color: var(--muted); font-weight: 600; }
+  .verdict-ok { color: #1e8e5a; font-weight: 800; }
+  .verdict-bad { color: #c0392b; font-weight: 800; }
+  .verdict-pending { color: var(--muted); font-weight: 700; }
+  .grade-row { padding: 10px 0; border-bottom: 1px dashed var(--line); }
+  .grade-row:last-child { border-bottom: none; }
+  .grade-user { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .grade-answer { background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 13.5px; white-space: pre-wrap; margin-bottom: 8px; }
+  .grade-control { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .grade-control .grade-input { max-width: 140px; }
 
   /* ---------- survey tabs ---------- */
   .seg-tabs {
@@ -1196,6 +1215,7 @@
     plus: '<path d="M12 5v14M5 12h14"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
     checkCircle: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4 12 14.01l-3-3"/>',
+    edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
     vote: '<path d="M9 12l2 2 4-4"/><path d="M5 7c0-1.1.9-2 2-2h10a2 2 0 0 1 2 2v12H5V7z"/>',
     starFill: '<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>',
     list: '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>',
@@ -1233,9 +1253,10 @@
   /* ---------- state (server data + local prefs) ---------- */
   var state = {
     questions: [], participants: 0, users: [], chats: [], theme: 'light', lite: false,
-    settings: { optional: false, multi: false, multiAll: true, multiIds: [] }, myVotes: [], userVotes: []
+    settings: { optional: false, multi: false, multiAll: true, multiIds: [], manual: false, manualAll: true, manualIds: [] },
+    examSettings: { optional: false }, myVotes: [], userVotes: []
   };
-     var ui = { qSettingsOpen: false, scopeOpen: false, manualScopeOpen: false, resultsViewOpen: false, resultsView: 'overall' };
+     var ui = { qSettingsOpen: false, examQSettingsOpen: false, scopeOpen: false, manualScopeOpen: false, examQTypeOpen: false, examQType: 'mcq', resultsViewOpen: false, resultsView: 'overall', doneSection: '' };
 
   function loadPrefs() {
     var raw = null;
@@ -1370,6 +1391,7 @@
   function resetServerState() {
     state.questions = []; state.participants = 0; state.users = []; state.chats = [];
     state.settings = { optional: false, multi: false, multiAll: true, multiIds: [], manual: false, manualAll: true, manualIds: [] };
+    state.examSettings = { optional: false };
     state.myVotes = []; state.userVotes = [];
   }
   function applyServerState(data) {
@@ -1388,6 +1410,8 @@
       manualAll: st.manualAll !== false,
       manualIds: Array.isArray(st.manualIds) ? st.manualIds.map(String) : []
     };
+    var es = data.examSettings || {};
+    state.examSettings = { optional: !!es.optional };
     state.myVotes = Array.isArray(data.myVotes) ? data.myVotes : [];
     state.userVotes = Array.isArray(data.userVotes) ? data.userVotes : [];
     if (data.user) {
@@ -1396,7 +1420,7 @@
       if (!me) { me = data.user; state.users.push(me); }
       currentUser = me;
     }
-    syncSig = JSON.stringify([state.questions, state.participants, state.users, state.chats, state.settings, state.myVotes, state.userVotes]);
+    syncSig = JSON.stringify([state.questions, state.participants, state.users, state.chats, state.settings, state.examSettings, state.myVotes, state.userVotes]);
   }
 
   var busy = false;
@@ -1860,7 +1884,9 @@
     var n = baseNav();
     if (raw && typeof raw === 'object') {
       n.view = (raw.view === 'survey' || raw.view === 'exams') ? raw.view : 'home';
-      n.tab = raw.tab === 'results' ? 'results' : 'input';
+      if (raw.tab === 'results') n.tab = 'results';
+      else if (raw.tab === 'grading' && n.view === 'exams') n.tab = 'grading';
+      else n.tab = 'input';
       n.drawer = !!raw.drawer;
       if (PANELS.indexOf(raw.panel) !== -1) n.panel = raw.panel;
       if (raw.peer) n.peer = String(raw.peer);
@@ -1970,8 +1996,19 @@
       '</div>';
   }
 
+  function doneScreenHTML() {
+    return '<div class="card done-screen">' +
+      '<div class="done-check">' + icon('check') + '</div>' +
+      '<h3>پاسخ شما ثبت شد</h3>' +
+      '<p>از مشارکت شما سپاسگزاریم.</p>' +
+      '<button type="button" class="btn btn-gold btn-lg" data-action="done-home">بازگشت به صفحه اصلی</button>' +
+    '</div>';
+  }
   function renderScreen(scr) {
+    if (scr !== 'survey' && ui.doneSection === 'survey') ui.doneSection = '';
+    if (scr !== 'exams' && ui.doneSection === 'exam') ui.doneSection = '';
     if (scr !== 'survey' || !isAdmin()) closeQSettings();
+    if (scr !== 'exams' || !isAdmin()) closeExamQSettings();
     switch (scr) {
       case 'home': renderHome(); break;
       case 'survey': renderSurveyScreen(); break;
@@ -2021,12 +2058,15 @@
     var tabs = $('#examsTabs'), body = $('#examsBody'), sub = $('#examsSub');
     if (!tabs || !body) return;
     if (isAdmin()) {
+      if (nav.tab !== 'input') { closeExamQSettings(); ui.examQTypeOpen = false; }
       tabs.hidden = false;
       if (sub) sub.textContent = 'سوال‌های آزمون را وارد کنید یا نتایج را ببینید.';
       tabs.innerHTML =
         '<button type="button" class="seg-tab' + (nav.tab === 'results' ? ' active' : '') + '" data-action="set-tab" data-tab="results">' + icon('chart') + ' نتایج</button>' +
+        '<button type="button" class="seg-tab' + (nav.tab === 'grading' ? ' active' : '') + '" data-action="set-tab" data-tab="grading">' + icon('edit') + ' نمره دهی</button>' +
         '<button type="button" class="seg-tab' + (nav.tab === 'input' ? ' active' : '') + '" data-action="set-tab" data-tab="input">' + icon('plus') + ' وارد کردن سوالات</button>';
       if (nav.tab === 'results') renderExamResultsInto(body);
+      else if (nav.tab === 'grading') renderExamGradingInto(body);
       else renderExamAdminInto(body);
     } else {
       tabs.hidden = true;
@@ -2169,14 +2209,12 @@
           '<h3 id="qsetTitle">' + icon('gear') + ' تنظیمات سوال‌ها</h3>' +
           '<button type="button" class="icon-btn" data-action="toggle-q-settings" title="بستن" aria-label="بستن">' + icon('close') + '</button>' +
         '</div>' +
-        '<p class="quick-help">این تنظیمات برای همه کاربران اعمال می‌شود.</p>' +
+        '<p class="quick-help">این تنظیمات فقط برای سوال‌های نظرسنجی است و روی همه آن‌ها اعمال می‌شود.</p>' +
         '<div class="qset-rows">' +
           qsetRow('optional', 'checkCircle', 'پاسخ به همه سوال‌ها لازم نیست', 'وقتی روشن باشد، کاربران می‌توانند فقط به بعضی سوال‌ها جواب دهند و لازم نیست به همه پاسخ دهند.', state.settings.optional) +
           qsetRow('multi', 'list', 'انتخاب چند گزینه در یک سوال', 'وقتی روشن باشد، کاربر می‌تواند در هر سوال بیش از یک گزینه انتخاب کند.', state.settings.multi) +
-          qsetRow('manual', 'edit', 'پاسخ دستی (متنی) برای سوال‌ها', 'وقتی روشن باشد، کاربر می‌تواند برای سوال‌های انتخاب‌شده پاسخ متنی بنویسد.', state.settings.manual) +
+          qsetRow('manual', 'edit', 'پاسخ دستی (متنی) برای سوال‌ها', 'وقتی روشن باشد، کاربر می‌تواند برای سوال‌های نظرسنجی پاسخ متنی بنویسد.', state.settings.manual) +
         '</div>' +
-        scopeBoxHTML() +
-        manualScopeBoxHTML() +
       '</div>' +
     '</div>';
   }
@@ -2210,11 +2248,11 @@
         p_token: token,
         p_optional: !!s.optional,
         p_multi: !!s.multi,
-        p_multi_all: !!s.multiAll,
-        p_multi_ids: s.multiIds,
+        p_multi_all: true,
+        p_multi_ids: [],
         p_manual: !!s.manual,
-        p_manual_all: !!s.manualAll,
-        p_manual_ids: s.manualIds
+        p_manual_all: true,
+        p_manual_ids: []
       }).then(function () { return pull(); });
     }, function () {
       refreshKeepDrafts();
@@ -2223,6 +2261,23 @@
       toast(errText(err, 'ذخیره تنظیمات انجام نشد. دوباره تلاش کنید.'));
       pull().then(function () { if (currentUser) refreshKeepDrafts(); });
     });
+  }
+  function saveExamSettings() {
+    var s = state.examSettings;
+    runTask(function () {
+      return rpc('save_exam_settings', { p_token: token, p_optional: !!s.optional }).then(function () { return pull(); });
+    }, function () {
+      refreshKeepDrafts();
+      toast('تنظیمات آزمون ذخیره شد.');
+    }, function (err) {
+      toast(errText(err, 'ذخیره تنظیمات انجام نشد. دوباره تلاش کنید.'));
+      pull().then(function () { if (currentUser) refreshKeepDrafts(); });
+    });
+  }
+  function handleExamQSetToggle(key, on) {
+    if (key === 'optional') state.examSettings.optional = !!on;
+    applyExamQSettingsUI();
+    saveExamSettings();
   }
   function handleQSetToggle(key, on) {
     if (key === 'optional') state.settings.optional = !!on;
@@ -2314,7 +2369,7 @@
     if (opts.length < 2) { showAdminMsg('حداقل دو گزینه را پر کنید.'); return; }
     hideAdminMsg();
     runTask(function () {
-      return rpc('add_question', { p_token: token, p_text: text, p_options: opts, p_section: 'survey', p_correct: null, p_correct_index: null }).then(function () { return pull(); });
+      return rpc('add_question', { p_token: token, p_text: text, p_options: opts, p_section: 'survey', p_correct: null, p_correct_index: null, p_qtype: 'mcq' }).then(function () { return pull(); });
     }, function () {
       refresh();
       toast('سوال با موفقیت اضافه شد.');
@@ -2373,7 +2428,7 @@
       var chain = Promise.resolve();
       items.forEach(function (it) {
         chain = chain.then(function () {
-                     return rpc('add_question', { p_token: token, p_text: it.text, p_options: it.options, p_section: 'survey', p_correct: null, p_correct_index: null });
+                     return rpc('add_question', { p_token: token, p_text: it.text, p_options: it.options, p_section: 'survey', p_correct: null, p_correct_index: null, p_qtype: 'mcq' });
         });
       });
       return chain.then(function () { return pull(); });
@@ -2402,6 +2457,16 @@
     for (var i = 0; i < lines.length; i++) {
       var s = lines[i].replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim();
       if (!s) continue;
+      if (s.charAt(0) === '@' || s.charAt(s.length - 1) === '@') {
+        var eq = s;
+        if (eq.charAt(0) === '@') eq = eq.slice(1);
+        if (eq.charAt(eq.length - 1) === '@') eq = eq.slice(0, -1);
+        eq = eq.trim();
+        if (!eq) return { items: [], error: 'خط ' + faNum(i + 1) + ': متن سوال خالی است.' };
+        cur = { text: eq, options: [], correct: null, qtype: 'essay' };
+        items.push(cur);
+        continue;
+      }
       var isPct = s.charAt(0) === '%' && s.charAt(s.length - 1) === '%';
       var core = s;
       if (isPct) core = s.slice(1, -1).trim();
@@ -2413,7 +2478,7 @@
         if (q.charAt(q.length - 1) === '*') q = q.slice(0, -1);
         q = q.trim();
         if (!q) return { items: [], error: 'خط ' + faNum(i + 1) + ': متن سوال خالی است.' };
-        cur = { text: q, options: [], correct: null };
+        cur = { text: q, options: [], correct: null, qtype: 'mcq' };
         items.push(cur);
       } else if (startsDash || endsDash) {
         var o = core;
@@ -2431,6 +2496,7 @@
     }
     if (!items.length) return { items: [], error: 'هنوز متنی وارد نکرده‌اید.' };
     for (var j = 0; j < items.length; j++) {
+      if (items[j].qtype === 'essay') continue;
       if (items[j].options.length < 2) return { items: [], error: 'سوال ' + faNum(j + 1) + ' باید حداقل دو گزینه داشته باشد.' };
     }
     return { items: items, error: '' };
@@ -2446,7 +2512,7 @@
       var chain = Promise.resolve();
       items.forEach(function (it) {
         chain = chain.then(function () {
-                     return rpc('add_question', { p_token: token, p_text: it.text, p_options: it.options, p_section: 'exam', p_correct: null, p_correct_index: it.correct });
+                     return rpc('add_question', { p_token: token, p_text: it.text, p_options: it.qtype === 'essay' ? [] : it.options, p_section: 'exam', p_correct: null, p_correct_index: it.qtype === 'essay' ? null : it.correct, p_qtype: it.qtype === 'essay' ? 'essay' : 'mcq' });
         });
       });
       return chain.then(function () { return pull(); });
@@ -2535,14 +2601,20 @@
       });
       html += '<div class="results-actions"><button type="button" class="btn btn-gold" data-action="print-results">' + icon('printer') + ' چاپ نتیجه کلی (PDF)</button></div>';
     } else {
-      if (!uv.length) {
+      var surveyIds = {};
+      qs.forEach(function (q) { surveyIds[String(q.id)] = true; });
+      var suv = uv.map(function (uvr) {
+        var answers = (Array.isArray(uvr.answers) ? uvr.answers : []).filter(function (a) { return surveyIds[String(a.q)]; });
+        return { userId: uvr.userId, answers: answers };
+      }).filter(function (uvr) { return uvr.answers.length > 0; });
+      if (!suv.length) {
         html += '<div class="empty small">هنوز کسی پاسخی ثبت نکرده است.</div>';
       } else {
         html += '<div class="results-toolbar" style="margin-top:0"><button type="button" class="btn btn-soft btn-sm" data-action="print-user-results">' + icon('printer') + ' چاپ PDF</button></div>';
-        html += uv.map(function (uvr) {
+        html += suv.map(function (uvr) {
           var u = userById(uvr.userId);
           var name = u ? u.name : 'کاربر';
-          var answers = Array.isArray(uvr.answers) ? uvr.answers : [];
+          var answers = uvr.answers;
           var detail = answers.map(function (a) {
             var q = state.questions.filter(function (x) { return String(x.id) === String(a.q); })[0];
             var opt = q && a.o ? q.options.filter(function (o) { return String(o.id) === String(a.o); })[0] : null;
@@ -2676,11 +2748,13 @@
     var u = userById(uvr.userId);
     var name = u ? u.name : 'کاربر';
     var phone = u ? u.phone : '';
-    var answers = Array.isArray(uvr.answers) ? uvr.answers : [];
+    var answers = (Array.isArray(uvr.answers) ? uvr.answers : []).filter(function (a) {
+      var q = state.questions.filter(function (x) { return String(x.id) === String(a.q); })[0];
+      return q && q.section !== 'exam';
+    });
     var rows = answers.map(function (a) {
       var q = state.questions.filter(function (x) { return String(x.id) === String(a.q); })[0];
       var opt = q && a.o ? q.options.filter(function (o) { return String(o.id) === String(a.o); })[0] : null;
-      var txt = esc(q ? q.text : '—') + (a.t ? ' — ' + esc(a.t) : '');
       return '<div class="pu-row"><span class="pu-q">' + esc(q ? q.text : '—') + '</span><span class="pu-a">' + esc(opt ? opt.text : (a.t ? a.t : '—')) + '</span></div>';
     }).join('');
     return '<section class="pu-card">' +
@@ -2689,7 +2763,14 @@
     '</section>';
   }
   function doPrintUserResults(selectedIds) {
-    var uv = (state.userVotes || []).filter(function (u) { return !selectedIds || selectedIds.indexOf(String(u.userId)) !== -1; });
+    var uv = (state.userVotes || []).map(function (u) {
+      var answers = (Array.isArray(u.answers) ? u.answers : []).filter(function (a) {
+        var q = state.questions.filter(function (x) { return String(x.id) === String(a.q); })[0];
+        return q && q.section !== 'exam';
+      });
+      return { userId: u.userId, answers: answers };
+    }).filter(function (u) { return u.answers.length > 0; })
+      .filter(function (u) { return !selectedIds || selectedIds.indexOf(String(u.userId)) !== -1; });
     if (!uv.length) { toast('کسی برای چاپ انتخاب نشده است.'); return; }
     var ff = '';
     try {
@@ -2760,13 +2841,19 @@
     } catch (e) { setTimeout(fire, 400); }
   }
   function printUserResults() {
-    var uv = state.userVotes || [];
+    var uv = (state.userVotes || []).map(function (u) {
+      var answers = (Array.isArray(u.answers) ? u.answers : []).filter(function (a) {
+        var q = state.questions.filter(function (x) { return String(x.id) === String(a.q); })[0];
+        return q && q.section !== 'exam';
+      });
+      return { userId: u.userId, answers: answers };
+    }).filter(function (u) { return u.answers.length > 0; });
     if (!uv.length) { toast('کسی برای چاپ نیست.'); return; }
     if (uv.length === 1) { doPrintUserResults(null); return; }
     var items = uv.map(function (u) {
       var usr = userById(u.userId);
       var name = usr ? usr.name : 'کاربر';
-      return '<label class="scope-item"><input type="checkbox" class="pu-pick" value="' + u.userId + '" checked><span>' + esc(name) + ' (' + faNum((u.answers || []).length) + ' پاسخ)</span></label>';
+      return '<label class="scope-item"><input type="checkbox" class="pu-pick" value="' + u.userId + '" checked><span>' + esc(name) + ' (' + faNum(u.answers.length) + ' پاسخ)</span></label>';
     }).join('');
     $('#modalRoot').innerHTML =
       '<div class="modal-overlay">' +
@@ -2824,14 +2911,10 @@
   }
   function surveyQuestionsCounted() { return surveyQuestions(); }
   function qIsMulti(q) {
-    if (!state.settings.multi) return false;
-    if (state.settings.multiAll) return true;
-    return state.settings.multiIds.indexOf(String(q.id)) !== -1;
+    return !!state.settings.multi;
   }
   function qIsManual(q) {
-    if (!state.settings.manual) return false;
-    if (state.settings.manualAll) return true;
-    return state.settings.manualIds.indexOf(String(q.id)) !== -1;
+    return !!state.settings.manual;
   }
   function myPicked(qid) {
     return state.myVotes.filter(function (v) { return String(v.q) === String(qid); }).map(function (v) { return String(v.o); });
@@ -2841,6 +2924,7 @@
     return arr.length ? String(arr[0].t) : '';
   }
   function renderSurveyUserInto(wrap) {
+    if (ui.doneSection === 'survey') { wrap.innerHTML = doneScreenHTML(); return; }
     var _qs = surveyQuestions();
     if (!_qs.length) {
       wrap.innerHTML = emptyState('clipboard', 'هنوز سوالی برای پاسخ دادن نیست', 'هنوز نظرسنجی فعالی ثبت نشده است. لطفاً کمی بعد دوباره سر بزنید.');
@@ -2895,6 +2979,7 @@
     runTask(function () {
       return rpc('submit_votes', { p_token: token, p_answers: payload, p_texts: textPayload, p_section: 'survey' }).then(function () { return pull(); });
     }, function () {
+      ui.doneSection = 'survey';
       refresh();
       window.scrollTo({ top: 0, behavior: state.lite ? 'auto' : 'smooth' });
       toast('پاسخ شما با موفقیت ثبت شد. از مشارکت شما سپاسگزاریم.');
@@ -2965,13 +3050,21 @@
       '</div>';
     if (!qs.length) return html + '<div class="empty small">هنوز سوالی اضافه نشده است.</div>';
     html += qs.map(function (q, i) {
+      var isEssay = q.qtype === 'essay';
       var correctId = q.correctOptionId;
-      var opts = q.options.map(function (o) {
-        var isCorrect = correctId && String(correctId) === String(o.id);
-        return '<span class="chip' + (isCorrect ? ' top' : '') + '">' + esc(o.text) +
-          ' <button type="button" class="icon-btn" data-action="set-correct" data-qid="' + q.id + '" data-oid="' + o.id + '" title="گزینه صحیح" aria-label="گزینه صحیح">' + (isCorrect ? icon('starFill') : icon('star')) + '</button>' +
-          '</span>';
-      }).join('');
+      var body = '';
+      if (isEssay) {
+        body = '<div class="admin-q-opts"><span class="chip top">تشریحی</span></div>';
+      } else {
+        var opts = (q.options || []).map(function (o) {
+          var isCorrect = correctId && String(correctId) === String(o.id);
+          return '<span class="chip' + (isCorrect ? ' top' : '') + '">' + esc(o.text) +
+            ' <button type="button" class="icon-btn" data-action="set-correct" data-qid="' + q.id + '" data-oid="' + o.id + '" title="گزینه صحیح" aria-label="گزینه صحیح">' + (isCorrect ? icon('starFill') : icon('star')) + '</button>' +
+            '</span>';
+        }).join('');
+        body = '<div class="admin-q-opts">' + opts + '</div>' +
+          (!correctId ? '<p class="q-error show" style="margin:6px 0 0">گزینه صحیح را با ستاره انتخاب کنید.</p>' : '');
+      }
       return '<div class="admin-q" draggable="true" data-qid="' + q.id + '">' +
         '<div class="admin-q-head">' +
           '<span class="drag-handle" title="جابه‌جایی سوال" aria-label="جابه‌جایی سوال">' + icon('list') + '</span>' +
@@ -2979,23 +3072,85 @@
           '<p class="admin-q-text">' + esc(q.text) + '</p>' +
           '<button type="button" class="icon-btn danger" data-action="del-exam-q" data-id="' + q.id + '" title="حذف سوال" aria-label="حذف سوال">' + icon('trash') + '</button>' +
         '</div>' +
-        '<div class="admin-q-opts">' + opts + '</div>' +
-        (!correctId ? '<p class="q-error show" style="margin:6px 0 0">گزینه صحیح را با ستاره انتخاب کنید.</p>' : '') +
+        body +
       '</div>';
     }).join('');
     return html;
   }
+  function examQTypeLabel() { return ui.examQType === 'essay' ? 'تشریحی' : 'تستی'; }
+  function applyExamTypeUI() {
+    var block = $('#examOptionsBlock'), hint = $('#examEssayHint'), lab = $('#examQTypeLabel');
+    var isEssay = ui.examQType === 'essay';
+    if (block) block.hidden = isEssay;
+    if (hint) hint.hidden = !isEssay;
+    if (lab) lab.textContent = examQTypeLabel();
+    var box = $('#examQTypeBox'), menu = $('#examQTypeMenu'), btn = box ? box.querySelector('.scope-btn') : null;
+    if (box) box.classList.toggle('open', ui.examQTypeOpen);
+    if (menu) menu.hidden = !ui.examQTypeOpen;
+    if (btn) btn.setAttribute('aria-expanded', ui.examQTypeOpen ? 'true' : 'false');
+    $$('#examQTypeMenu [data-qtype]').forEach(function (b) { b.classList.toggle('active', b.dataset.qtype === ui.examQType); });
+  }
+  function applyExamQSettingsUI() {
+    var root = $('#qsetRoot'), btn = $('#examQSettingsBtn');
+    if (btn) btn.setAttribute('aria-expanded', ui.examQSettingsOpen ? 'true' : 'false');
+    if (!root) return;
+    if (ui.examQSettingsOpen) {
+      ui.qSettingsOpen = false;
+      root.innerHTML = examQSettingsModalHTML();
+    } else {
+      if (!ui.qSettingsOpen) root.innerHTML = '';
+    }
+  }
+  function closeExamQSettings() {
+    if (!ui.examQSettingsOpen) return;
+    ui.examQSettingsOpen = false;
+    applyExamQSettingsUI();
+  }
+  function examQSettingsModalHTML() {
+    return '<div class="qset-overlay" id="qsetOverlay">' +
+      '<div class="card form-card qset-card" id="examQSettingsCard" role="dialog" aria-modal="true" aria-labelledby="examQsetTitle">' +
+        '<div class="qset-head">' +
+          '<h3 id="examQsetTitle">' + icon('gear') + ' تنظیمات سوال‌های آزمون</h3>' +
+          '<button type="button" class="icon-btn" data-action="toggle-exam-q-settings" title="بستن" aria-label="بستن">' + icon('close') + '</button>' +
+        '</div>' +
+        '<p class="quick-help">این تنظیمات فقط برای سوال‌های آزمون است و روی همه آن‌ها اعمال می‌شود.</p>' +
+        '<div class="qset-rows">' +
+          '<div class="setting-row">' +
+            '<span class="setting-icon">' + icon('checkCircle') + '</span>' +
+            '<span class="setting-text"><b>پاسخ به همه سوال‌ها لازم نیست</b><small>وقتی روشن باشد، کاربران می‌توانند فقط به بعضی سوال‌های آزمون جواب دهند.</small></span>' +
+            '<label class="switch"><input type="checkbox" data-exam-qset="optional"' + (state.examSettings.optional ? ' checked' : '') + ' aria-label="پاسخ به همه سوال‌ها لازم نیست"><span class="switch-track"><span class="switch-knob"></span></span></label>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }
   function renderExamAdminInto(wrap) {
     wrap.innerHTML =
       '<div class="card form-card">' +
-        '<div class="form-head"><h3>' + icon('plus') + ' سوال جدید آزمون</h3></div>' +
+        '<div class="form-head">' +
+          '<h3>' + icon('plus') + ' سوال جدید آزمون</h3>' +
+          '<button type="button" class="icon-btn" id="examQSettingsBtn" data-action="toggle-exam-q-settings" title="تنظیمات سوال‌های آزمون" aria-label="تنظیمات سوال‌های آزمون" aria-expanded="' + (ui.examQSettingsOpen ? 'true' : 'false') + '" aria-controls="examQSettingsCard">' + icon('gear') + '</button>' +
+        '</div>' +
+        '<div class="qset-scope" style="margin-bottom:12px">' +
+          '<span class="label">نوع سوال</span>' +
+          '<div class="scope-box' + (ui.examQTypeOpen ? ' open' : '') + '" id="examQTypeBox">' +
+            '<button type="button" class="scope-btn" data-action="toggle-exam-qtype" aria-expanded="' + (ui.examQTypeOpen ? 'true' : 'false') + '"><span id="examQTypeLabel">' + examQTypeLabel() + '</span>' + icon('chevronLeft') + '</button>' +
+            '<div class="scope-menu" id="examQTypeMenu"' + (ui.examQTypeOpen ? '' : ' hidden') + '>' +
+              '<button type="button" class="rview-item' + (ui.examQType === 'mcq' ? ' active' : '') + '" data-action="set-exam-qtype" data-qtype="mcq">تستی</button>' +
+              '<button type="button" class="rview-item' + (ui.examQType === 'essay' ? ' active' : '') + '" data-action="set-exam-qtype" data-qtype="essay">تشریحی</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
         '<label class="label" for="examQText">متن سوال</label>' +
         '<input type="text" id="examQText" class="input" placeholder="مثلاً: پایتخت ایران کدام است؟" maxlength="300" autocomplete="off">' +
-        '<div class="label-row">' +
-          '<span class="label">گزینه‌ها (گزینه صحیح را با دایره کنار آن مشخص کنید)</span>' +
-          '<button type="button" class="btn btn-soft btn-sm" data-action="add-exam-opt">' + icon('plus') + ' افزودن گزینه</button>' +
+        '<div id="examOptionsBlock"' + (ui.examQType === 'essay' ? ' hidden' : '') + '>' +
+          '<div class="label-row">' +
+            '<span class="label">گزینه‌ها (گزینه صحیح را با دایره کنار آن مشخص کنید)</span>' +
+            '<button type="button" class="btn btn-soft btn-sm" data-action="add-exam-opt">' + icon('plus') + ' افزودن گزینه</button>' +
+          '</div>' +
+          '<div id="examOptionList" class="opt-rows"></div>' +
         '</div>' +
-        '<div id="examOptionList" class="opt-rows"></div>' +
+        '<p class="quick-help" id="examEssayHint"' + (ui.examQType === 'essay' ? '' : ' hidden') + '>سوال تشریحی است؛ کاربر پاسخ متنی می‌نویسد و شما از تب «نمره دهی» نمره می‌دهید.</p>' +
         '<p id="examAdminMsg" class="form-error"></p>' +
         '<div class="form-actions">' +
           '<button type="button" class="btn btn-gold" data-action="add-exam-q">' + icon('plus') + ' ثبت سوال</button>' +
@@ -3004,16 +3159,18 @@
       '</div>' +
       '<div class="card form-card quick-card" id="examQuickCard" hidden>' +
         '<div class="quick-head"><h3>' + icon('sparkle') + ' وارد کردن سریع سوال‌های آزمون</h3></div>' +
-        '<p class="quick-help">چند سوال آزمون را با گزینه‌هایشان یک‌جا بنویسید؛ سایت خودش آن‌ها را جدا می‌کند. برای مشخص کردن گزینه صحیح، آن گزینه را بین <b>%-...-%</b> بنویسید. قالب هر سوال:</p>' +
-        '<pre class="quick-sample">*متن سوال*\n-گزینه ۱-\n%-گزینه صحیح-%\n-گزینه ۳-</pre>' +
-        '<p class="quick-help">سوال را بین دو <b>*</b> و هر گزینه را در خط بعدی بین دو <b>-</b> بنویسید. حداقل دو گزینه لازم است.</p>' +
-        '<textarea id="examQuickText" class="input quick-input" rows="7" placeholder="*پایتخت ایران کدام است؟*\n-تبریز-\n%-تهران-%\n-شیراز-" autocomplete="off"></textarea>' +
+        '<p class="quick-help">چند سوال آزمون را یک‌جا بنویسید؛ سایت خودش آن‌ها را جدا می‌کند. برای مشخص کردن گزینه صحیح، آن گزینه را بین <b>%-...-%</b> بنویسید. قالب سوال‌ها:</p>' +
+        '<pre class="quick-sample">*متن سوال تستی*\n-گزینه ۱-\n%-گزینه صحیح-%\n-گزینه ۳-\n\n@متن سوال تشریحی@</pre>' +
+        '<p class="quick-help">سوال تستی را بین دو <b>*</b> و هر گزینه را در خط بعدی بین دو <b>-</b> بنویسید. حداقل دو گزینه لازم است. برای سوال تشریحی، متن سوال را در یک خط بین دو <b>@</b> بنویسید و گزینه‌ای وارد نکنید.</p>' +
+        '<textarea id="examQuickText" class="input quick-input" rows="7" placeholder="*پایتخت ایران کدام است؟*\n-تبریز-\n%-تهران-%\n-شیراز-\n\n@چرا تهران را دوست دارید؟@" autocomplete="off"></textarea>' +
         '<p id="examQuickMsg" class="form-error"></p>' +
         '<div class="form-actions"><button type="button" class="btn btn-gold" data-action="exam-quick-submit">' + icon('check') + ' ثبت همه سوال‌ها</button></div>' +
       '</div>' +
       '<div class="card list-card"><div id="examListWrap">' + examAdminListHTML() + '</div></div>';
     addExamOptionRow();
     addExamOptionRow();
+    applyExamTypeUI();
+    if (ui.examQSettingsOpen) applyExamQSettingsUI();
   }
   function addExamOptionRow() {
     var list = $('#examOptionList');
@@ -3043,49 +3200,125 @@
     var qText = $('#examQText'), list = $('#examOptionList');
     if (!qText || !list) return;
     var text = qText.value.trim();
-    var rows = $$('.opt-row', list);
+    var isEssay = ui.examQType === 'essay';
     var opts = [], correctIndex = null;
-    rows.forEach(function (row, i) {
-      var inp = row.querySelector('.opt-input');
-      var v = inp ? inp.value.trim() : '';
-      if (v) {
-        opts.push(v);
-        var radio = row.querySelector('.exam-correct-radio');
-        if (radio && radio.checked) correctIndex = opts.length;
-      }
-    });
+    if (!isEssay) {
+      var rows = $$('.opt-row', list);
+      rows.forEach(function (row, i) {
+        var inp = row.querySelector('.opt-input');
+        var v = inp ? inp.value.trim() : '';
+        if (v) {
+          opts.push(v);
+          var radio = row.querySelector('.exam-correct-radio');
+          if (radio && radio.checked) correctIndex = opts.length;
+        }
+      });
+    }
     if (!text) { var m = $('#examAdminMsg'); if (m) { m.textContent = 'لطفاً متن سوال را بنویسید.'; m.classList.add('show'); } return; }
-    if (opts.length < 2) { var m2 = $('#examAdminMsg'); if (m2) { m2.textContent = 'حداقل دو گزینه لازم است.'; m2.classList.add('show'); } return; }
+    if (!isEssay && opts.length < 2) { var m2 = $('#examAdminMsg'); if (m2) { m2.textContent = 'حداقل دو گزینه لازم است.'; m2.classList.add('show'); } return; }
     runTask(function () {
-      return rpc('add_question', { p_token: token, p_text: text, p_options: opts, p_section: 'exam', p_correct: null, p_correct_index: correctIndex }).then(function () { return pull(); });
+      return rpc('add_question', { p_token: token, p_text: text, p_options: isEssay ? [] : opts, p_section: 'exam', p_correct: null, p_correct_index: isEssay ? null : correctIndex, p_qtype: isEssay ? 'essay' : 'mcq' }).then(function () { return pull(); });
     }, function () {
       refresh();
-      toast('سوال آزمون با موفقیت اضافه شد.');
+      toast(isEssay ? 'سوال تشریحی با موفقیت اضافه شد.' : 'سوال آزمون با موفقیت اضافه شد.');
     }, function (err) {
       var m = $('#examAdminMsg'); if (m) { m.textContent = errText(err, 'ثبت سوال انجام نشد.'); m.classList.add('show'); }
     });
   }
 
+  function examAnswerInfo(uvr, qs) {
+    var qById = {};
+    qs.forEach(function (q) { qById[String(q.id)] = q; });
+    var answered = {};
+    var answers = (Array.isArray(uvr.answers) ? uvr.answers : []).filter(function (a) { return !!qById[String(a.q)]; });
+    answers.forEach(function (a) { answered[String(a.q)] = a; });
+    var correct = 0, totalMcq = 0, essayCount = 0, essayGraded = 0, essayUnanswered = 0, essaySum = 0;
+    qs.forEach(function (q) {
+      var a = answered[String(q.id)];
+      if (q.qtype === 'essay') {
+        essayCount++;
+        if (!a) { essayUnanswered++; return; }
+        if (a.g !== null && a.g !== undefined && a.g !== '') {
+          essayGraded++;
+          essaySum += Number(a.g) || 0;
+        }
+      } else {
+        totalMcq++;
+        if (a && q.correctOptionId && String(a.o) === String(q.correctOptionId)) correct++;
+      }
+    });
+    var essayCounted = essayGraded + essayUnanswered;
+    return { answers: answers, correct: correct, totalMcq: totalMcq, pct: totalMcq ? Math.round((correct / totalMcq) * 100) : 0, essayCount: essayCount, essayGraded: essayGraded, essaySum: essaySum, essayAvg: essayCounted ? Math.round((essaySum / essayCounted) * 10) / 10 : null };
+  }
+  function examDetailRows(uvr, qs, mode) {
+    var qById = {};
+    qs.forEach(function (q) { qById[String(q.id)] = q; });
+    var answers = (Array.isArray(uvr.answers) ? uvr.answers : []).filter(function (a) { return !!qById[String(a.q)]; });
+    var answered = {};
+    answers.forEach(function (a) { answered[String(a.q)] = a; });
+    var lineClass = mode === 'print' ? 'pu-row' : 'per-user-line';
+    var qClass = mode === 'print' ? 'pu-q' : 'per-user-q';
+    var aClass = mode === 'print' ? 'pu-a' : 'per-user-a';
+    var html = '';
+    qs.forEach(function (q) {
+      var a = answered[String(q.id)];
+      if (!a) return;
+      var isEssay = q.qtype === 'essay';
+      var opt = (!isEssay && a.o) ? (q.options || []).filter(function (o) { return String(o.id) === String(a.o); })[0] : null;
+      var ansText = isEssay ? (a.t || '—') : (opt ? opt.text : '—');
+      var verdict = '';
+      if (isEssay) {
+        var graded = a.g !== null && a.g !== undefined && a.g !== '';
+        verdict = '<span class="' + (graded ? 'verdict-ok' : 'verdict-pending') + '">' + (graded ? 'نمره: ' + faNum(Number(a.g)) : 'در انتظار نمره‌دهی') + '</span>';
+      } else {
+        var ok = q.correctOptionId && String(a.o) === String(q.correctOptionId);
+        verdict = '<span class="' + (ok ? 'verdict-ok' : 'verdict-bad') + '">' + (ok ? '✓ درست' : '✗ نادرست') + '</span>';
+      }
+      html += '<div class="' + lineClass + '">' +
+        '<span class="' + qClass + '">' + esc(q.text) + '</span>' +
+        '<span class="' + aClass + (isEssay ? ' wrap' : '') + '">' + esc(ansText) + ' ' + verdict + '</span>' +
+      '</div>';
+    });
+    var missing = qs.filter(function (q) { return !answered[String(q.id)]; });
+    html += missing.map(function (q) {
+      var isEssay = q.qtype === 'essay';
+      return '<div class="' + lineClass + ' unanswered">' +
+        '<span class="' + qClass + '">' + esc(q.text) + '</span>' +
+        '<span class="' + aClass + (isEssay ? ' wrap' : '') + '">بدون پاسخ <span class="verdict-pending">نمره: ' + faNum(0) + '</span></span>' +
+      '</div>';
+    }).join('');
+    return html || '<div class="' + (mode === 'print' ? 'pu-empty' : 'empty small') + '">پاسخی ثبت نشده است.</div>';
+  }
   function renderExamResultsInto(wrap) {
     var qs = examQuestions();
     if (!qs.length) {
       wrap.innerHTML = emptyState('chart', 'هنوز سوالی برای آزمون نیست', 'ابتدا از تب «وارد کردن سوالات» سوال اضافه کنید.');
       return;
     }
-    var uv = (isAdmin() && Array.isArray(state.userVotes)) ? state.userVotes : [];
-    // compute scores
-    var totalQ = qs.length;
+    var allUv = (isAdmin() && Array.isArray(state.userVotes)) ? state.userVotes : [];
+    var qidSet = {};
+    qs.forEach(function (q) { qidSet[String(q.id)] = true; });
+    var uv = allUv.map(function (uvr) {
+      var answers = (Array.isArray(uvr.answers) ? uvr.answers : []).filter(function (a) { return qidSet[String(a.q)]; });
+      return { userId: uvr.userId, answers: answers };
+    }).filter(function (uvr) { return uvr.answers.length > 0; });
     var rowsHtml = uv.map(function (uvr) {
       var u = userById(uvr.userId);
       var name = u ? u.name : 'کاربر';
-      var answers = Array.isArray(uvr.answers) ? uvr.answers : [];
-      var correct = 0;
-      answers.forEach(function (a) {
-        var q = qs.filter(function (x) { return String(x.id) === String(a.q); })[0];
-        if (q && q.correctOptionId && String(a.o) === String(q.correctOptionId)) correct++;
-      });
-      var pct = totalQ ? Math.round((correct / totalQ) * 100) : 0;
-      return '<div class="per-user-row"><button type="button" class="per-user-head"><span class="avatar">' + esc(initialOf(name)) + '</span><span class="per-user-name">' + esc(name) + '</span><span class="votes-pill">' + faNum(correct) + '/' + faNum(totalQ) + ' · ' + faNum(pct) + '٪</span></button></div>';
+      var info = examAnswerInfo(uvr, qs);
+      var parts = [];
+      if (info.totalMcq) parts.push(faNum(info.correct) + '/' + faNum(info.totalMcq) + ' · ' + faNum(info.pct) + '٪');
+      if (info.essayCount) parts.push('تشریحی: ' + (info.essayAvg !== null ? faNum(info.essayAvg) : '—'));
+      var pill = parts.join(' · ');
+      var detail = examDetailRows(uvr, qs, 'ui');
+      return '<div class="per-user-row" data-userid="' + uvr.userId + '">' +
+        '<button type="button" class="per-user-head" data-action="toggle-user-result" data-target="examUserResult_' + uvr.userId + '" data-userid="' + uvr.userId + '">' +
+          '<span class="avatar">' + esc(initialOf(name)) + '</span>' +
+          '<span class="per-user-name">' + esc(name) + '</span>' +
+          '<span class="votes-pill">' + pill + '</span>' + icon('chevronLeft') +
+        '</button>' +
+        '<div class="per-user-detail" id="examUserResult_' + uvr.userId + '" hidden>' + detail + '</div>' +
+      '</div>';
     }).join('');
     wrap.innerHTML =
       '<div class="results-toolbar"><button type="button" class="btn btn-soft btn-sm" data-action="print-exam-results">' + icon('printer') + ' چاپ PDF</button></div>' +
@@ -3096,53 +3329,148 @@
       (uv.length ? rowsHtml : '<div class="empty small">هنوز کسی در آزمون شرکت نکرده است.</div>');
   }
 
+  function renderExamGradingInto(wrap) {
+    var essayQs = examQuestions().filter(function (q) { return q.qtype === 'essay'; });
+    if (!essayQs.length) {
+      wrap.innerHTML = emptyState('edit', 'هنوز سوال تشریحی ثبت نشده است',
+        'از تب «وارد کردن سوالات» یک سوال تشریحی اضافه کنید تا پاسخ‌ها اینجا برای نمره‌دهی نمایش داده شوند.',
+        '<button type="button" class="btn btn-gold" data-action="set-tab" data-tab="input">' + icon('plus') + ' وارد کردن سوالات</button>');
+      return;
+    }
+    var uv = (isAdmin() && Array.isArray(state.userVotes)) ? state.userVotes : [];
+    var html = '<div class="results-toolbar"><span class="hint">فقط پاسخ‌های سوال‌های تشریحی نمایش داده می‌شود. نمره را از ۰ تا ۱۰۰ و با گام ۰.۵ وارد کنید.</span></div>';
+    essayQs.forEach(function (q, qi) {
+      var rows = [];
+      uv.forEach(function (uvr) {
+        var ans = (Array.isArray(uvr.answers) ? uvr.answers : []).filter(function (a) {
+          return String(a.q) === String(q.id) && a.t && String(a.t).trim();
+        })[0];
+        if (!ans) return;
+        var u = userById(uvr.userId);
+        var name = u ? u.name : 'کاربر';
+        var grade = (ans.g === null || ans.g === undefined || ans.g === '') ? '' : String(ans.g);
+        rows.push('<div class="grade-row" data-userid="' + uvr.userId + '" data-qid="' + q.id + '">' +
+          '<div class="grade-user"><span class="avatar">' + esc(initialOf(name)) + '</span><b>' + esc(name) + '</b></div>' +
+          '<div class="grade-answer">' + esc(ans.t) + '</div>' +
+          '<div class="grade-control"><input type="text" class="input grade-input" inputmode="decimal" autocomplete="off" placeholder="۰ تا ۱۰۰" value="' + esc(grade) + '">' +
+          '<button type="button" class="btn btn-gold btn-sm" data-action="save-grade" data-userid="' + uvr.userId + '" data-qid="' + q.id + '">' + icon('check') + ' ثبت نمره</button></div>' +
+        '</div>');
+      });
+      html += '<article class="card res-card">' +
+        '<div class="res-head"><span class="num-badge">' + faNum(qi + 1) + '</span><h3 class="res-title">' + esc(q.text) + '</h3><span class="votes-pill">' + icon('edit') + ' تشریحی</span></div>' +
+        (rows.length ? rows.join('') : '<div class="res-empty">هنوز کسی به این سوال پاسخ نداده است.</div>') +
+      '</article>';
+    });
+    wrap.innerHTML = html;
+  }
+
+  function handleSaveGrade(btn) {
+    var row = btn.closest('.grade-row');
+    var inp = row ? row.querySelector('.grade-input') : null;
+    var raw = inp ? toEnDigits(inp.value).trim() : '';
+    if (raw === '') { toast('لطفاً نمره را وارد کنید.'); if (inp) { try { inp.focus(); } catch (e) {} } return; }
+    var n = Number(raw);
+    if (!isFinite(n) || n < 0 || n > 100 || Math.abs(n * 2 - Math.round(n * 2)) > 1e-9) {
+      toast('نمره را از ۰ تا ۱۰۰ و با گام ۰.۵ وارد کنید.');
+      if (inp) { try { inp.focus(); } catch (e) {} }
+      return;
+    }
+    runTask(function () {
+      return rpc('grade_essay', { p_token: token, p_user_id: btn.dataset.userid, p_question_id: btn.dataset.qid, p_score: n }).then(function () { return pull(); });
+    }, function () {
+      refresh();
+      toast('نمره ثبت شد.');
+    }, function (err) {
+      toast(errText(err, 'ثبت نمره انجام نشد. دوباره تلاش کنید.'));
+    });
+  }
+
   function renderExamUserInto(wrap) {
+    if (ui.doneSection === 'exam') { wrap.innerHTML = doneScreenHTML(); return; }
     var qs = examQuestions();
     if (!qs.length) {
       wrap.innerHTML = emptyState('clipboard', 'هنوز سوالی برای آزمون نیست', 'لطفاً کمی بعد دوباره سر بزنید.');
       return;
     }
+    var notice = '';
+    if (state.examSettings.optional) {
+      notice = '<div class="notice">' + icon('info') + '<span>پاسخ دادن به همه سوال‌های آزمون لازم نیست؛ می‌توانید فقط به سوال‌هایی که می‌خواهید جواب دهید.</span></div>';
+    }
     var cards = qs.map(function (q, i) {
+      if (q.qtype === 'essay') {
+        return '<article class="card q-card" data-qid="' + q.id + '">' +
+          '<div class="q-head"><span class="num-badge">' + faNum(i + 1) + '</span><h3 class="q-text">' + esc(q.text) + '</h3><span class="votes-pill">تشریحی</span></div>' +
+          '<div class="manual-answer"><label class="label" for="examEssay_' + q.id + '">پاسخ شما</label>' +
+          '<textarea id="examEssay_' + q.id + '" class="input manual-input" rows="3" maxlength="2000" placeholder="پاسخ خود را بنویسید...">' + esc(myText(q.id)) + '</textarea></div>' +
+          '<p class="q-error">لطفاً پاسخ این سوال را بنویسید.</p>' +
+        '</article>';
+      }
       var picked = myPicked(q.id);
-      var options = q.options.map(function (o) {
+      var options = (q.options || []).map(function (o) {
         var on = picked.indexOf(String(o.id)) !== -1;
         return '<label class="opt' + (on ? ' checked' : '') + '"><input type="radio" name="q_' + q.id + '" value="' + o.id + '"' + (on ? ' checked' : '') + '><span>' + esc(o.text) + '</span></label>';
       }).join('');
       return '<article class="card q-card" data-qid="' + q.id + '">' +
         '<div class="q-head"><span class="num-badge">' + faNum(i + 1) + '</span><h3 class="q-text">' + esc(q.text) + '</h3></div>' +
         '<div class="opt-list">' + options + '</div>' +
+        '<p class="q-error">لطفاً یکی از گزینه‌ها را انتخاب کنید.</p>' +
       '</article>';
     }).join('');
+    var hasAny = qs.some(function (q) { return q.qtype === 'essay' ? !!myText(q.id) : myPicked(q.id).length > 0; });
     wrap.innerHTML =
-      '<form id="examForm" novalidate>' + cards +
+      notice + '<form id="examForm" novalidate>' + cards +
         '<div class="submit-row">' +
           '<button type="submit" class="btn btn-gold btn-lg">' + icon('checkCircle') + ' ثبت پاسخ‌ها</button>' +
-          (qs.some(function (q) { return myPicked(q.id).length; }) ? '<button type="button" class="btn btn-danger-soft btn-sm" data-action="delete-my-answers" data-section="exam">' + icon('trash') + ' حذف پاسخ‌های من</button>' : '') +
+          (hasAny ? '<button type="button" class="btn btn-danger-soft btn-sm" data-action="delete-my-answers" data-section="exam">' + icon('trash') + ' حذف پاسخ‌های من</button>' : '') +
         '</div>' +
       '</form>';
   }
 
   function handleExamSubmit(form) {
-    var answers = [];
+    var optional = !!state.examSettings.optional;
+    var answers = [], texts = [], firstBad = null;
     examQuestions().forEach(function (q) {
+      var card = form.querySelector('[data-qid="' + q.id + '"]');
+      if (q.qtype === 'essay') {
+        var ta = form.querySelector('#examEssay_' + q.id);
+        var txt = ta ? String(ta.value || '').trim() : '';
+        if (txt) texts.push({ q: q.id, t: txt });
+        if (!txt && !optional) { if (card) card.classList.add('invalid'); if (!firstBad) firstBad = card; }
+        else if (card) card.classList.remove('invalid');
+        return;
+      }
       var picked = $$('input[name="q_' + q.id + '"]:checked', form);
+      if (!picked.length && !optional) { if (card) card.classList.add('invalid'); if (!firstBad) firstBad = card; }
+      else if (card) card.classList.remove('invalid');
       picked.forEach(function (p) { answers.push([q, p.value]); });
     });
-    if (!answers.length) { toast('لطفاً به حداقل یکی از سوال‌ها پاسخ دهید.'); return; }
+    if (!answers.length && !texts.length) { toast('لطفاً به حداقل یکی از سوال‌ها پاسخ دهید.'); return; }
+    if (firstBad) {
+      firstBad.scrollIntoView({ behavior: state.lite ? 'auto' : 'smooth', block: 'center' });
+      toast('لطفاً به همه سوال‌ها پاسخ دهید.');
+      return;
+    }
     var payload = answers.map(function (pair) { return { q: pair[0].id, o: pair[1] }; });
     runTask(function () {
-      return rpc('submit_votes', { p_token: token, p_answers: payload, p_section: 'exam' }).then(function () { return pull(); });
+      return rpc('submit_votes', { p_token: token, p_answers: payload, p_texts: texts, p_section: 'exam' }).then(function () { return pull(); });
     }, function () {
+      ui.doneSection = 'exam';
       refresh();
-      // compute score
+      window.scrollTo({ top: 0, behavior: state.lite ? 'auto' : 'smooth' });
       var qs = examQuestions();
+      var mcqQs = qs.filter(function (q) { return q.qtype !== 'essay'; });
       var correct = 0;
       answers.forEach(function (pair) {
         var q = qs.filter(function (x) { return String(x.id) === String(pair[0].id); })[0];
         if (q && q.correctOptionId && String(pair[1]) === String(q.correctOptionId)) correct++;
       });
-      var pct = qs.length ? Math.round((correct / qs.length) * 100) : 0;
-      toast('نتیجه شما: ' + faNum(correct) + ' از ' + faNum(qs.length) + ' (' + faNum(pct) + '٪)');
+      var hasEssay = qs.some(function (q) { return q.qtype === 'essay'; });
+      if (mcqQs.length) {
+        var pct = Math.round((correct / mcqQs.length) * 100);
+        toast('نتیجه تستی شما: ' + faNum(correct) + ' از ' + faNum(mcqQs.length) + ' (' + faNum(pct) + '٪)' + (hasEssay ? ' پاسخ تشریحی پس از بررسی نمره‌دهی می‌شود.' : ''));
+      } else {
+        toast('پاسخ تشریحی شما ثبت شد و پس از بررسی نمره‌دهی می‌شود.');
+      }
     }, function (err) {
       toast(errText(err, 'ثبت پاسخ انجام نشد. دوباره تلاش کنید.'));
     });
@@ -3151,7 +3479,12 @@
   function printExamResults() {
     var qs = examQuestions();
     if (!qs.length) { toast('هنوز نتیجه‌ای برای چاپ نیست.'); return; }
-    var uv = (state.userVotes || []);
+    var qidSet = {};
+    qs.forEach(function (q) { qidSet[String(q.id)] = true; });
+    var uv = (state.userVotes || []).map(function (uvr) {
+      var answers = (Array.isArray(uvr.answers) ? uvr.answers : []).filter(function (a) { return qidSet[String(a.q)]; });
+      return { userId: uvr.userId, answers: answers };
+    }).filter(function (uvr) { return uvr.answers.length > 0; });
     var ff = '';
     try {
       for (var s = 0; s < document.styleSheets.length; s++) {
@@ -3168,15 +3501,14 @@
       var u = userById(uvr.userId);
       var name = u ? u.name : 'کاربر';
       var phone = u ? u.phone : '';
-      var answers = Array.isArray(uvr.answers) ? uvr.answers : [];
-      var correct = 0;
-      answers.forEach(function (a) {
-        var q = qs.filter(function (x) { return String(x.id) === String(a.q); })[0];
-        if (q && q.correctOptionId && String(a.o) === String(q.correctOptionId)) correct++;
-      });
-      var pct = qs.length ? Math.round((correct / qs.length) * 100) : 0;
+      var info = examAnswerInfo(uvr, qs);
+      var parts = [];
+      if (info.totalMcq) parts.push(faNum(info.correct) + '/' + faNum(info.totalMcq) + ' · ' + faNum(info.pct) + '٪');
+      if (info.essayCount) parts.push('تشریحی: ' + (info.essayAvg !== null ? faNum(info.essayAvg) : '—'));
+      var detail = examDetailRows(uvr, qs, 'print');
       return '<section class="pu-card">' +
-        '<div class="pu-head"><span class="pu-avatar">' + esc(initialOf(name)) + '</span><div><b>' + esc(name) + '</b><small>' + (phone ? faDigits(phone) : '') + '</small></div><span class="pu-count">' + faNum(correct) + '/' + faNum(qs.length) + ' · ' + faNum(pct) + '٪</span></div>' +
+        '<div class="pu-head"><span class="pu-avatar">' + esc(initialOf(name)) + '</span><div><b>' + esc(name) + '</b><small>' + (phone ? faDigits(phone) : '') + '</small></div><span class="pu-count">' + parts.join(' · ') + '</span></div>' +
+        detail +
       '</section>';
     }).join('');
     var body =
@@ -3208,6 +3540,16 @@
       '.pu-head b { font-size: 15px; font-weight: 800; }',
       '.pu-head small { display: block; font-size: 11.5px; color: #8b7e66; }',
       '.pu-count { margin-right: auto; background: #f8ecc9; color: #8f6a12; border-radius: 999px; padding: 1px 10px; font-size: 11px; font-weight: 700; white-space: nowrap; }',
+      '.pu-row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px dashed rgba(196,154,44,.25); }',
+      '.pu-row:last-child { border-bottom: none; }',
+      '.pu-row.unanswered { opacity: .5; }',
+      '.pu-row.unanswered .pu-a { color: #8b7e66; font-weight: 700; }',
+      '.pu-q { flex: 1; font-weight: 600; }',
+      '.pu-a { font-weight: 800; color: #8f6a12; white-space: nowrap; }',
+      '.pu-a.wrap { white-space: normal; }',
+      '.verdict-ok { color: #1e8e5a; font-weight: 800; }',
+      '.verdict-bad { color: #c0392b; font-weight: 800; }',
+      '.verdict-pending { color: #8b7e66; font-weight: 700; }',
       '.pu-empty { margin: 0; font-size: 12px; color: #8b7e66; text-align: center; padding: 8px; }',
       '.rpt-foot { margin-top: 14px; padding-top: 8px; border-top: 1px solid rgba(196,154,44,.35); text-align: center; font-size: 11px; color: #8b7e66; }'
     ].join('\n');
@@ -3648,6 +3990,7 @@
       return;
     }
     if (ui.scopeOpen && !t.closest('#scopeBox') && !t.closest('[data-qset]')) openScopeMenu(false);
+    if (ui.examQTypeOpen && !t.closest('#examQTypeBox')) { ui.examQTypeOpen = false; applyExamTypeUI(); }
     if (ui.resultsViewOpen && !t.closest('#resultsViewBox')) openResultsViewMenu(false);
     var a = t.closest('[data-action]');
     if (!a) return;
@@ -3661,6 +4004,10 @@
       case 'close-drawer':
         if (nav.drawer) history.back();
         break;
+      case 'done-home':
+        ui.doneSection = '';
+        go({ view: 'home', tab: 'input', panel: null, peer: null, drawer: false });
+        break;
       case 'modal-cancel': closeModal(); break;
       case 'modal-ok': { var cb = modalCb; closeModal(); if (cb) cb(); break; }
       case 'go-back': history.back(); break;
@@ -3668,8 +4015,7 @@
       case 'set-tab': go({ tab: a.dataset.tab }); if (a.dataset.tab === 'results') { pull().then(function (r) { if (currentUser) refresh(); }); } break;
       case 'print-results': printResults(); break;
       case 'toggle-user-result': {
-        var uid2 = a.dataset.userid;
-        var det = document.getElementById('userResult_' + uid2);
+        var det = document.getElementById(a.dataset.target || ('userResult_' + a.dataset.userid));
         if (det) det.hidden = !det.hidden;
         break;
       }
@@ -3677,8 +4023,24 @@
       case 'open-chat': go({ panel: 'chat', peer: a.dataset.id, drawer: false }); break;
       case 'toggle-q-settings':
         ui.qSettingsOpen = !ui.qSettingsOpen;
+        if (ui.qSettingsOpen) ui.examQSettingsOpen = false;
         applyQSettingsUI();
         break;
+      case 'toggle-exam-q-settings':
+        ui.examQSettingsOpen = !ui.examQSettingsOpen;
+        if (ui.examQSettingsOpen) ui.qSettingsOpen = false;
+        applyExamQSettingsUI();
+        break;
+      case 'toggle-exam-qtype':
+        ui.examQTypeOpen = !ui.examQTypeOpen;
+        applyExamTypeUI();
+        break;
+      case 'set-exam-qtype':
+        ui.examQType = a.dataset.qtype === 'essay' ? 'essay' : 'mcq';
+        ui.examQTypeOpen = false;
+        applyExamTypeUI();
+        break;
+      case 'save-grade': handleSaveGrade(a); break;
       case 'toggle-scope':
         openScopeMenu(!ui.scopeOpen);
         break;
@@ -3870,26 +4232,35 @@
   });
 
   /* ---------- events: toggle deselect radio on second click ---------- */
-  document.addEventListener('mousedown', function (e) {
+  document.addEventListener('pointerdown', function (e) {
     var t = e.target;
-    if (!t || t.type !== 'radio' || !t.closest) return;
-    var form = t.closest('#surveyForm') || t.closest('#examForm');
+    if (!t || !t.closest) return;
+    var lab = t.closest('.opt');
+    if (!lab) return;
+    var form = lab.closest('#surveyForm') || lab.closest('#examForm');
     if (!form) return;
-    t.dataset.prevChecked = t.checked ? '1' : '';
+    var input = lab.querySelector('input[type="radio"]');
+    if (!input) return;
+    lab.dataset.wasChecked = input.checked ? '1' : '';
   }, true);
   document.addEventListener('click', function (e) {
     var t = e.target;
-    if (!t || t.type !== 'radio' || !t.closest) return;
-    var form = t.closest('#surveyForm') || t.closest('#examForm');
+    if (!t || !t.closest) return;
+    var lab = t.closest('.opt');
+    if (!lab) return;
+    var form = lab.closest('#surveyForm') || lab.closest('#examForm');
     if (!form) return;
-    if (t.dataset.prevChecked === '1') {
-      e.preventDefault();
-      t.checked = false;
-      delete t.dataset.prevChecked;
-      if (form.id === 'surveyForm') handleSurveyChange(t);
-      else { var list = t.closest('.opt-list'); if (list) $$('.opt', list).forEach(function (l) { l.classList.toggle('checked', !!l.querySelector('input:checked')); }); }
-    } else {
-      delete t.dataset.prevChecked;
+    var input = lab.querySelector('input[type="radio"]');
+    if (!input) return;
+    var was = lab.dataset.wasChecked;
+    delete lab.dataset.wasChecked;
+    if (was !== '1') return;
+    e.preventDefault();
+    input.checked = false;
+    if (form.id === 'surveyForm') handleSurveyChange(input);
+    else {
+      var list = lab.closest('.opt-list');
+      if (list) $$('.opt', list).forEach(function (l) { l.classList.toggle('checked', !!l.querySelector('input:checked')); });
     }
   }, true);
 
@@ -3914,9 +4285,14 @@
       return;
     }
     if (t.matches('[data-qset]')) { handleQSetToggle(t.dataset.qset, t.checked); return; }
+    if (t.matches('[data-exam-qset]')) { handleExamQSetToggle(t.dataset.examQset, t.checked); return; }
     if (t.matches('[data-scope]')) { handleScopeChange(t); return; }
     if (t.matches('[data-mscope]')) { handleScopeChange(t); return; }
     if ((t.type === 'radio' || t.type === 'checkbox') && t.closest('#surveyForm')) handleSurveyChange(t);
+    if (t.closest('#examForm')) {
+      var card = t.closest('.q-card');
+      if (card) card.classList.remove('invalid');
+    }
   });
 
   /* ---------- events: submit ---------- */

@@ -1,15 +1,14 @@
-// send-otp — ساخت کد تأیید پیامکی و ارسال آن با SMS.ir (ثبت‌نام و بازیابی رمز)
+// send-otp — ساخت کد تأیید پیامکی و ارسال آن با وب‌سرویس پیامک آریانت (ثبت‌نام و بازیابی رمز)
 //
 // پیش‌نیازها در پنل آریانت:
 //   1) Functions ← تنظیمات: «کلید service_role در دسترس توابع» روشن باشد.
 //   2) schema.sql (شامل جدول otp_codes و تابع otp_request) در SQL Editor اجرا شده باشد.
 //   3) در Functions ← Secrets این مقدارها گذاشته شوند:
-//        SMSIR_API_KEY      = کلید وب سرویس SMS.ir (الزامی)
-//        SMSIR_LINE_NUMBER  = شماره خط ارسال SMS.ir برای پیامک معمولی (مثل 30004505000017)
-//        SMSIR_TEMPLATE_ID  = شناسه قالب «ارسال سریع» SMS.ir (اختیاری)
-//      اگر SMSIR_TEMPLATE_ID بگذارید، پیامک با قالب فرستاده می‌شود (به شماره‌های لیست سیاه هم می‌رسد).
-//      وگرنه با SMSIR_LINE_NUMBER پیامک معمولی فرستاده می‌شود.
-//      متغیر اختیاری SMSIR_TEMPLATE_PARAM نام پارامتر قالب است (پیش‌فرض: CODE).
+//        HAMGHADAM_BAAS_URL              = آدرس پروژهٔ BaaS (مثلاً https://xxxx.baas.arianet.app)  [الزامی]
+//        HAMGHADAM_BAAS_SERVICE_ROLE_KEY = کلید service_role پروژهٔ BaaS  [الزامی]
+//        HAMGHADAM_SMS_TOKEN             = توکن شخصی وب‌سرویس پیامک آریانت (با scope sms:messages:write)  [الزامی]
+//        HAMGHADAM_SMS_TEMPLATE          = نام قالب تأییدشده (مثلاً otp-hamghadam)  [الزامی]
+//        HAMGHADAM_SMS_LINE              = شماره خط ارسال (مثلاً 300074360)  [اختیاری؛ اگر نگذارید خط پیش‌فرض حساب استفاده می‌شود]
 //
 // ورودی از مرورگر: { "purpose": "register" | "reset", "phone": "09xxxxxxxxx" }
 // خروجی: HTTP 200 با { "ok": true } یا { "ok": false, "error": "<کد خطا>" }
@@ -18,8 +17,8 @@
 
 declare const Deno: any;
 
-const SMS_URL = 'https://api.sms.ir/v1/send';
-const SMS_TEXT = 'کد تایید شما برای هم قدم با ولی: ';
+const SMS_API_BASE = 'https://api.ariaservice.net/sms/v1';
+
 const RPC_ERRORS = [
   'invalid_phone',
   'invalid_purpose',
@@ -48,24 +47,18 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (!phone) return fail('invalid_phone');
   if (purpose !== 'register' && purpose !== 'reset') return fail('invalid_purpose');
 
-  const url = String(Deno.env.get('ARIANET_BAAS_URL') ?? '').replace(/\/+$/, '');
-  const serviceKey = String(Deno.env.get('ARIANET_BAAS_SERVICE_ROLE_KEY') ?? '');
+  const url = String(Deno.env.get('HAMGHADAM_BAAS_URL') ?? '').replace(/\/+$/, '');
+  const serviceKey = String(Deno.env.get('HAMGHADAM_BAAS_SERVICE_ROLE_KEY') ?? '').trim();
   if (!url || !serviceKey) {
-    console.error('send-otp: ARIANET_BAAS_URL یا ARIANET_BAAS_SERVICE_ROLE_KEY در دسترس نیست');
+    console.error('send-otp: HAMGHADAM_BAAS_URL یا HAMGHADAM_BAAS_SERVICE_ROLE_KEY در دسترس نیست');
     return fail('otp_unavailable');
   }
 
-  const apiKey = String(Deno.env.get('SMSIR_API_KEY') ?? '').trim();
-  const lineNumber = String(Deno.env.get('SMSIR_LINE_NUMBER') ?? '').trim();
-  const templateId = String(Deno.env.get('SMSIR_TEMPLATE_ID') ?? '').trim();
-  const templateParam = String(Deno.env.get('SMSIR_TEMPLATE_PARAM') ?? '').trim() || 'CODE';
-  const useTemplate = templateId.length > 0;
-  if (!apiKey || (!useTemplate && !/^[0-9]+$/.test(lineNumber))) {
-    console.error('send-otp: SMSIR_API_KEY یا SMSIR_LINE_NUMBER (یا SMSIR_TEMPLATE_ID) در دسترس نیست');
-    return fail('otp_unavailable');
-  }
-  if (useTemplate && !/^[0-9]+$/.test(templateId)) {
-    console.error('send-otp: SMSIR_TEMPLATE_ID معتبر نیست');
+  const smsToken = String(Deno.env.get('HAMGHADAM_SMS_TOKEN') ?? '').trim();
+  const template = String(Deno.env.get('HAMGHADAM_SMS_TEMPLATE') ?? '').trim();
+  const fromLine = String(Deno.env.get('HAMGHADAM_SMS_LINE') ?? '').trim();
+  if (!smsToken || !template) {
+    console.error('send-otp: HAMGHADAM_SMS_TOKEN یا HAMGHADAM_SMS_TEMPLATE در دسترس نیست');
     return fail('otp_unavailable');
   }
 
@@ -108,25 +101,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return fail('otp_unavailable');
   }
 
-  // ۲) ارسال پیامک با SMS.ir (فقط از سمت سرور؛ کلید API در سایت نیست)
+  // ۲) ارسال پیامک با وب‌سرویس پیامک آریانت (فقط از سمت سرور؛ توکن در سایت نیست)
   try {
-    const payload = useTemplate
-      ? {
-          mobile: otpPhone,
-          templateId: Number(templateId),
-          parameters: [{ name: templateParam, value: code }]
-        }
-      : {
-          lineNumber: Number(lineNumber),
-          messageText: SMS_TEXT + code,
-          mobiles: [otpPhone]
-        };
+    const payload: any = {
+      receptor: otpPhone,
+      template: template,
+      tokens: { code: code }
+    };
+    if (fromLine) payload.from = fromLine;
 
-    const smsRes = await fetch(SMS_URL + (useTemplate ? '/verify' : '/bulk'), {
+    const smsRes = await fetch(SMS_API_BASE + '/verify/lookup', {
       method: 'POST',
       headers: {
-        'X-API-KEY': apiKey,
-        'Accept': 'application/json',
+        'Authorization': 'Bearer ' + smsToken,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify(payload)
@@ -140,26 +127,17 @@ Deno.serve(async (req: Request): Promise<Response> => {
       smsData = null;
     }
 
-    if (!smsRes.ok || !smsData || Number(smsData.status) !== 1) {
+    if (!smsRes.ok) {
       console.error(
         'send-otp: ارسال پیامک انجام نشد',
         smsRes.status,
-        smsData?.status ?? '',
+        smsData?.code ?? '',
         smsData?.message ?? smsRaw.slice(0, 300)
       );
       return fail('otp_unavailable');
     }
 
-    if (!useTemplate) {
-      const ids = smsData?.data?.messageIds;
-      if (Array.isArray(ids) && ids.length > 0 && Number(ids[0]) === 0) {
-        console.error('send-otp: شماره در لیست سیاه SMS.ir است');
-        return fail('otp_unavailable');
-      }
-      console.log('send-otp: پیامک معمولی در صف ارسال', smsData?.data?.packId ?? '', ids?.[0] ?? '');
-    } else {
-      console.log('send-otp: پیامک قالبی در صف ارسال', smsData?.data?.messageId ?? '');
-    }
+    console.log('send-otp: پیامک قالبی در صف ارسال', smsData?.message_id ?? smsData?.id ?? '');
     return Response.json({ ok: true });
   } catch (e: any) {
     console.error('send-otp: خطای شبکه در ارسال پیامک', e?.message ?? e);

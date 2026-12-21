@@ -370,7 +370,7 @@ begin
         'section', q.section,
         'correctOptionId', q.correct_option_id::text,
         'options', coalesce((
-          select jsonb_agg(jsonb_build_object('id', o.id::text, 'text', o.text, 'votes', o.votes) order by o.seq)
+          select jsonb_agg(jsonb_build_object('id', o.id::text, 'text', o.text, 'votes', (select count(*)::int from public.votes v where v.option_id = o.id)) order by o.seq)
           from public.options o where o.question_id = q.id
         ), '[]'::jsonb)
       ) order by q.ord
@@ -946,11 +946,15 @@ begin
   if p_section is null or btrim(p_section) = '' then
     select count(distinct q.id) into v_answered
     from public.questions q
-    where q.id::text in (select e->>'q' from jsonb_array_elements(p_answers) e);
+    where q.id::text in (select e->>'q' from jsonb_array_elements(p_answers) e)
+       or q.id::text in (select e->>'q' from jsonb_array_elements(coalesce(p_texts, '[]'::jsonb)) e);
   else
     select count(distinct q.id) into v_answered
     from public.questions q
-    where q.section = p_section and q.id::text in (select e->>'q' from jsonb_array_elements(p_answers) e);
+    where q.section = p_section and (
+          q.id::text in (select e->>'q' from jsonb_array_elements(p_answers) e)
+       or q.id::text in (select e->>'q' from jsonb_array_elements(coalesce(p_texts, '[]'::jsonb)) e)
+    );
   end if;
 
   if v_answered = 0 then
@@ -1025,6 +1029,72 @@ begin
   if not v_user.voted then
     update public.stats set participants = participants + 1 where id = 1;
     update public.users set voted = true where id = v_user.id;
+  end if;
+
+  return true;
+end $$;
+
+-- حذف همه پاسخ‌های کاربر (نظرسنجی یا آزمون)
+-- p_section: 'survey' (پیش‌فرض)، 'exam' یا 'all'
+create or replace function public.delete_my_answers(p_token text, p_section text default null)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_user public.users;
+  v_sec text;
+  x record;
+begin
+  v_user := public._require_login(p_token);
+
+  v_sec := lower(btrim(coalesce(p_section, '')));
+  if v_sec = '' then v_sec := 'survey'; end if;
+  if v_sec not in ('survey', 'exam', 'all') then v_sec := 'survey'; end if;
+
+  if v_sec in ('exam', 'all') then
+    for x in
+      select v.option_id
+      from public.votes v
+      join public.questions q on q.id = v.question_id
+      where v.user_id = v_user.id and q.section = 'exam'
+    loop
+      update public.options set votes = greatest(votes - 1, 0) where id = x.option_id;
+    end loop;
+    delete from public.votes v using public.questions q
+      where v.user_id = v_user.id and v.question_id = q.id and q.section = 'exam';
+    delete from public.text_answers ta using public.questions q
+      where ta.user_id = v_user.id and ta.question_id = q.id and q.section = 'exam';
+  end if;
+
+  if v_sec in ('survey', 'all') then
+    for x in
+      select v.option_id
+      from public.votes v
+      join public.questions q on q.id = v.question_id
+      where v.user_id = v_user.id and q.section = 'survey'
+    loop
+      update public.options set votes = greatest(votes - 1, 0) where id = x.option_id;
+    end loop;
+    delete from public.votes v using public.questions q
+      where v.user_id = v_user.id and v.question_id = q.id and q.section = 'survey';
+    delete from public.text_answers ta using public.questions q
+      where ta.user_id = v_user.id and ta.question_id = q.id and q.section = 'survey';
+
+    -- اگر هیچ پاسخ نظرسنجی باقی نماند، وضعیت شرکت را به‌روز کن
+    if not exists (
+      select 1 from public.votes v join public.questions q on q.id = v.question_id
+      where v.user_id = v_user.id and q.section = 'survey'
+    ) and not exists (
+      select 1 from public.text_answers ta join public.questions q on q.id = ta.question_id
+      where ta.user_id = v_user.id and q.section = 'survey'
+    ) then
+      if v_user.voted then
+        update public.users set voted = false where id = v_user.id;
+        update public.stats set participants = greatest(participants - 1, 0) where id = 1;
+      end if;
+    end if;
   end if;
 
   return true;
@@ -1208,11 +1278,12 @@ revoke all on function public.login_user(text, text) from public, anon, authenti
 revoke all on function public.logout_user(text) from public, anon, authenticated;
 revoke all on function public.update_account(text, text, text, text) from public, anon, authenticated;
 revoke all on function public.delete_account(text) from public, anon, authenticated;
-revoke all on function public.add_question(text, text, jsonb, text, text) from public, anon, authenticated;
+revoke all on function public.add_question(text, text, jsonb, text, text, integer) from public, anon, authenticated;
 revoke all on function public.delete_question(text, text) from public, anon, authenticated;
 revoke all on function public.set_question_correct(text, text, text) from public, anon, authenticated;
 revoke all on function public.clear_all(text) from public, anon, authenticated;
 revoke all on function public.submit_votes(text, jsonb, jsonb, text) from public, anon, authenticated;
+revoke all on function public.delete_my_answers(text, text) from public, anon, authenticated;
 revoke all on function public.save_survey_settings(text, boolean, boolean, boolean, jsonb, boolean, boolean, jsonb) from public, anon, authenticated;
 revoke all on function public.send_message(text, text) from public, anon, authenticated;
 revoke all on function public.admin_reply(text, text, text) from public, anon, authenticated;
@@ -1228,12 +1299,13 @@ grant execute on function public.login_user(text, text) to anon, authenticated;
 grant execute on function public.logout_user(text) to anon, authenticated;
 grant execute on function public.update_account(text, text, text, text) to anon, authenticated;
 grant execute on function public.delete_account(text) to anon, authenticated;
-grant execute on function public.add_question(text, text, jsonb, text, text) to anon, authenticated;
+grant execute on function public.add_question(text, text, jsonb, text, text, integer) to anon, authenticated;
 grant execute on function public.delete_question(text, text) to anon, authenticated;
 grant execute on function public.set_question_correct(text, text, text) to anon, authenticated;
 grant execute on function public.reorder_questions(text, jsonb) to anon, authenticated;
 grant execute on function public.clear_all(text) to anon, authenticated;
 grant execute on function public.submit_votes(text, jsonb, jsonb, text) to anon, authenticated;
+grant execute on function public.delete_my_answers(text, text) to anon, authenticated;
 grant execute on function public.save_survey_settings(text, boolean, boolean, boolean, jsonb, boolean, boolean, jsonb) to anon, authenticated;
 grant execute on function public.send_message(text, text) to anon, authenticated;
 grant execute on function public.admin_reply(text, text, text) to anon, authenticated;

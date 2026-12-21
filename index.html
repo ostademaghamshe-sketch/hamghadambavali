@@ -1268,7 +1268,7 @@
   function sortMsgs(list) { return list.slice().sort(function (a, b) { return (a.at || 0) - (b.at || 0); }); }
   function lastMsgAt(chat) { var m = chat.messages[chat.messages.length - 1]; return m ? (m.at || 0) : 0; }
   function totalVotesAll() {
-    return state.questions.reduce(function (sum, q) {
+    return surveyQuestionsCounted().reduce(function (sum, q) {
       return sum + q.options.reduce(function (a, o) { return a + (Number(o.votes) || 0); }, 0);
     }, 0);
   }
@@ -1396,7 +1396,7 @@
       if (!me) { me = data.user; state.users.push(me); }
       currentUser = me;
     }
-    syncSig = JSON.stringify([state.questions, state.participants, state.users, state.chats, state.settings, state.myVotes]);
+    syncSig = JSON.stringify([state.questions, state.participants, state.users, state.chats, state.settings, state.myVotes, state.userVotes]);
   }
 
   var busy = false;
@@ -2490,7 +2490,7 @@
   }
 
   function renderResultsInto(wrap) {
-    var qs = surveyQuestions();
+    var qs = surveyQuestionsCounted();
     if (!qs.length) {
       wrap.innerHTML = emptyState('chart', 'هنوز نتیجه‌ای برای نمایش نیست',
         'ابتدا از تب «وارد کردن سوالات» سوال اضافه کنید و پاسخ‌ها را ثبت کنید تا نتایج اینجا نمایش داده شود.',
@@ -2584,7 +2584,7 @@
         }
       }
     } catch (e) {}
-    var qs = surveyQuestions();
+    var qs = surveyQuestionsCounted();
     var totalVotes = totalVotesAll();
     var dateStr = '';
     try { dateStr = new Date().toLocaleDateString('fa-IR', { year: 'numeric', month: 'long', day: 'numeric' }); } catch (e) {}
@@ -2793,6 +2793,36 @@
   /* ---------- user survey ---------- */
   function surveyQuestions() { return state.questions.filter(function (q) { return q.section !== 'exam'; }); }
   function examQuestions() { return state.questions.filter(function (q) { return q.section === 'exam'; }); }
+  function recomputeVoteCounts(qs) {
+    if (!isAdmin() || !Array.isArray(state.userVotes) || !state.userVotes.length) return qs;
+    var qidSet = {};
+    qs.forEach(function (q) { qidSet[String(q.id)] = true; });
+    var counts = {};
+    state.userVotes.forEach(function (uvr) {
+      var answers = Array.isArray(uvr.answers) ? uvr.answers : [];
+      answers.forEach(function (a) {
+        var qid = String(a.q);
+        if (!qidSet[qid] || !a.o) return;
+        if (!counts[qid]) counts[qid] = {};
+        counts[qid][String(a.o)] = (counts[qid][String(a.o)] || 0) + 1;
+      });
+    });
+    return qs.map(function (q) {
+      var c = counts[String(q.id)] || {};
+      var opts = (q.options || []).map(function (o) {
+        var v = Object.prototype.hasOwnProperty.call(c, String(o.id)) ? c[String(o.id)] : (Number(o.votes) || 0);
+        var no = {};
+        for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) no[k] = o[k];
+        no.votes = v;
+        return no;
+      });
+      var nq = {};
+      for (var k2 in q) if (Object.prototype.hasOwnProperty.call(q, k2)) nq[k2] = q[k2];
+      nq.options = opts;
+      return nq;
+    });
+  }
+  function surveyQuestionsCounted() { return recomputeVoteCounts(surveyQuestions()); }
   function qIsMulti(q) {
     if (!state.settings.multi) return false;
     if (state.settings.multiAll) return true;
@@ -2855,6 +2885,7 @@
         '<div class="submit-row">' +
           '<button type="submit" class="btn btn-gold btn-lg">' + icon('checkCircle') + ' ثبت پاسخ‌ها</button>' +
           '<span class="hint">پس از ثبت، پاسخ شما در نتایج ثبت می‌شود.</span>' +
+          (currentUser && currentUser.voted ? '<button type="button" class="btn btn-danger-soft btn-sm" data-action="delete-my-answers" data-section="survey">' + icon('trash') + ' حذف پاسخ‌های من</button>' : '') +
         '</div>' +
       '</form>';
   }
@@ -2862,7 +2893,7 @@
     var payload = answers.map(function (pair) { return { q: pair[0].id, o: pair[1] }; });
     var textPayload = (texts || []).filter(function (t) { return t && t.text && String(t.text).trim(); }).map(function (t) { return { q: t.q, t: String(t.text).trim() }; });
     runTask(function () {
-      return rpc('submit_votes', { p_token: token, p_answers: payload, p_texts: textPayload }).then(function () { return pull(); });
+      return rpc('submit_votes', { p_token: token, p_answers: payload, p_texts: textPayload, p_section: 'survey' }).then(function () { return pull(); });
     }, function () {
       refresh();
       window.scrollTo({ top: 0, behavior: state.lite ? 'auto' : 'smooth' });
@@ -3086,6 +3117,7 @@
       '<form id="examForm" novalidate>' + cards +
         '<div class="submit-row">' +
           '<button type="submit" class="btn btn-gold btn-lg">' + icon('checkCircle') + ' ثبت پاسخ‌ها</button>' +
+          (qs.some(function (q) { return myPicked(q.id).length; }) ? '<button type="button" class="btn btn-danger-soft btn-sm" data-action="delete-my-answers" data-section="exam">' + icon('trash') + ' حذف پاسخ‌های من</button>' : '') +
         '</div>' +
       '</form>';
   }
@@ -3633,7 +3665,7 @@
       case 'modal-ok': { var cb = modalCb; closeModal(); if (cb) cb(); break; }
       case 'go-back': history.back(); break;
       case 'auth-tab': setAuthTab(a.dataset.tab); break;
-      case 'set-tab': go({ tab: a.dataset.tab }); break;
+      case 'set-tab': go({ tab: a.dataset.tab }); if (a.dataset.tab === 'results') { pull().then(function (r) { if (currentUser) refresh(); }); } break;
       case 'print-results': printResults(); break;
       case 'toggle-user-result': {
         var uid2 = a.dataset.userid;
@@ -3697,6 +3729,17 @@
         break;
       }
       case 'print-exam-results': printExamResults(); break;
+      case 'delete-my-answers': {
+        var sec = (a.dataset.section === 'exam') ? 'exam' : 'survey';
+        openConfirm({ title: 'حذف پاسخ‌ها', icon: 'trash', danger: true, text: 'پاسخ‌های شما در این بخش حذف شود؟ این کار قابل بازگشت نیست.', confirmText: 'حذف',
+          onConfirm: function () {
+            runTask(function () { return rpc('delete_my_answers', { p_token: token, p_section: sec }).then(function () { return pull(); }); },
+              function () { refresh(); toast('پاسخ‌های شما حذف شد.'); },
+              function (err) { toast(errText(err, 'حذف انجام نشد. دوباره تلاش کنید.')); });
+          }
+        });
+        break;
+      }
       case 'clear-all-exams': {
         openConfirm({ title: 'پاک کردن همه', icon: 'trash', danger: true, text: 'همه سوال‌های آزمون حذف شود؟', confirmText: 'پاک کردن',
           onConfirm: function () {
@@ -3825,6 +3868,20 @@
       case 'del-selected': handleDelSelected(a.dataset.scope); break;
     }
   });
+
+  /* ---------- events: toggle deselect radio on second click ---------- */
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || t.type !== 'radio' || !t.closest) return;
+    var form = t.closest('#surveyForm') || t.closest('#examForm');
+    if (!form) return;
+    if (t.checked) {
+      e.preventDefault();
+      t.checked = false;
+      if (form.id === 'surveyForm') handleSurveyChange(t);
+      else { /* exam: update checked class */ var list = t.closest('.opt-list'); if (list) $$('.opt', list).forEach(function (l) { l.classList.toggle('checked', !!l.querySelector('input:checked')); }); }
+    }
+  }, true);
 
   /* ---------- events: change ---------- */
   document.addEventListener('change', function (e) {

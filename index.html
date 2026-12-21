@@ -2314,7 +2314,7 @@
     if (opts.length < 2) { showAdminMsg('حداقل دو گزینه را پر کنید.'); return; }
     hideAdminMsg();
     runTask(function () {
-      return rpc('add_question', { p_token: token, p_text: text, p_options: opts }).then(function () { return pull(); });
+      return rpc('add_question', { p_token: token, p_text: text, p_options: opts, p_section: 'survey', p_correct: null, p_correct_index: null }).then(function () { return pull(); });
     }, function () {
       refresh();
       toast('سوال با موفقیت اضافه شد.');
@@ -2373,7 +2373,7 @@
       var chain = Promise.resolve();
       items.forEach(function (it) {
         chain = chain.then(function () {
-          return rpc('add_question', { p_token: token, p_text: it.text, p_options: it.options });
+                     return rpc('add_question', { p_token: token, p_text: it.text, p_options: it.options, p_section: 'survey', p_correct: null, p_correct_index: null });
         });
       });
       return chain.then(function () { return pull(); });
@@ -2446,7 +2446,7 @@
       var chain = Promise.resolve();
       items.forEach(function (it) {
         chain = chain.then(function () {
-          return rpc('add_question', { p_token: token, p_text: it.text, p_options: it.options, p_section: 'exam', p_correct_index: it.correct });
+                     return rpc('add_question', { p_token: token, p_text: it.text, p_options: it.options, p_section: 'exam', p_correct: null, p_correct_index: it.correct });
         });
       });
       return chain.then(function () { return pull(); });
@@ -2822,7 +2822,7 @@
       return nq;
     });
   }
-  function surveyQuestionsCounted() { return recomputeVoteCounts(surveyQuestions()); }
+  function surveyQuestionsCounted() { return surveyQuestions(); }
   function qIsMulti(q) {
     if (!state.settings.multi) return false;
     if (state.settings.multiAll) return true;
@@ -3057,7 +3057,7 @@
     if (!text) { var m = $('#examAdminMsg'); if (m) { m.textContent = 'لطفاً متن سوال را بنویسید.'; m.classList.add('show'); } return; }
     if (opts.length < 2) { var m2 = $('#examAdminMsg'); if (m2) { m2.textContent = 'حداقل دو گزینه لازم است.'; m2.classList.add('show'); } return; }
     runTask(function () {
-      return rpc('add_question', { p_token: token, p_text: text, p_options: opts, p_section: 'exam', p_correct_index: correctIndex }).then(function () { return pull(); });
+      return rpc('add_question', { p_token: token, p_text: text, p_options: opts, p_section: 'exam', p_correct: null, p_correct_index: correctIndex }).then(function () { return pull(); });
     }, function () {
       refresh();
       toast('سوال آزمون با موفقیت اضافه شد.');
@@ -3870,16 +3870,26 @@
   });
 
   /* ---------- events: toggle deselect radio on second click ---------- */
+  document.addEventListener('mousedown', function (e) {
+    var t = e.target;
+    if (!t || t.type !== 'radio' || !t.closest) return;
+    var form = t.closest('#surveyForm') || t.closest('#examForm');
+    if (!form) return;
+    t.dataset.prevChecked = t.checked ? '1' : '';
+  }, true);
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (!t || t.type !== 'radio' || !t.closest) return;
     var form = t.closest('#surveyForm') || t.closest('#examForm');
     if (!form) return;
-    if (t.checked) {
+    if (t.dataset.prevChecked === '1') {
       e.preventDefault();
       t.checked = false;
+      delete t.dataset.prevChecked;
       if (form.id === 'surveyForm') handleSurveyChange(t);
-      else { /* exam: update checked class */ var list = t.closest('.opt-list'); if (list) $$('.opt', list).forEach(function (l) { l.classList.toggle('checked', !!l.querySelector('input:checked')); }); }
+      else { var list = t.closest('.opt-list'); if (list) $$('.opt', list).forEach(function (l) { l.classList.toggle('checked', !!l.querySelector('input:checked')); }); }
+    } else {
+      delete t.dataset.prevChecked;
     }
   }, true);
 

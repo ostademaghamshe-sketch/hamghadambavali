@@ -39,6 +39,10 @@ alter table public.questions add column if not exists correct_option_id uuid ref
 alter table public.questions add column if not exists qtype text not null default 'mcq' check (qtype in ('mcq', 'essay'));
 alter table public.questions add column if not exists qsettings jsonb not null default '{}'::jsonb;
 
+-- نوع سوال درصدی برای نظرسنجی
+alter table public.questions drop constraint if exists questions_qtype_check;
+alter table public.questions add constraint questions_qtype_check check (qtype in ('mcq', 'essay', 'percent'));
+
 create table if not exists public.stats (
   id int primary key check (id = 1),
   participants int not null default 0
@@ -782,8 +786,9 @@ drop function if exists public.add_question(text, text, jsonb);
 drop function if exists public.add_question(text, text, jsonb, text);
 drop function if exists public.add_question(text, text, jsonb, text, text);
 drop function if exists public.add_question(text, text, jsonb, text, text, integer);
+drop function if exists public.add_question(text, text, jsonb, text, text, integer, text);
 
-create or replace function public.add_question(p_token text, p_text text, p_options jsonb, p_section text default 'survey', p_correct text default null, p_correct_index int default null, p_qtype text default 'mcq')
+create or replace function public.add_question(p_token text, p_text text, p_options jsonb, p_section text default 'survey', p_correct text default null, p_correct_index int default null, p_qtype text default 'mcq', p_qsettings jsonb default null)
 returns text
 language plpgsql
 security definer
@@ -799,6 +804,10 @@ declare
   v_seq int := 0;
   v_count int := 0;
   v_correct uuid;
+  v_pmin numeric := 0;
+  v_pmax numeric := 100;
+  v_pstep numeric := 5;
+  v_qsettings jsonb := '{}'::jsonb;
 begin
   v_admin := public._require_admin(p_token);
 
@@ -813,8 +822,31 @@ begin
   end if;
 
   v_qtype := lower(btrim(coalesce(p_qtype, 'mcq')));
-  if v_qtype not in ('mcq', 'essay') or v_section <> 'exam' then
-    v_qtype := 'mcq';
+  if v_section = 'exam' then
+    if v_qtype not in ('mcq', 'essay') then
+      v_qtype := 'mcq';
+    end if;
+  else
+    if v_qtype not in ('mcq', 'percent') then
+      v_qtype := 'mcq';
+    end if;
+  end if;
+
+  if v_qtype = 'percent' then
+    begin
+      v_pmin := coalesce((p_qsettings->>'pmin')::numeric, 0);
+      v_pmax := coalesce((p_qsettings->>'pmax')::numeric, 100);
+      v_pstep := coalesce((p_qsettings->>'pstep')::numeric, 5);
+    exception when others then
+      raise exception 'bad_pct_settings';
+    end;
+    if v_pmin < 0 or v_pmax > 100 or v_pmin >= v_pmax then
+      raise exception 'bad_pct_settings';
+    end if;
+    if v_pstep not in (50, 25, 20, 10, 5, 2.5) then
+      raise exception 'bad_pct_settings';
+    end if;
+    v_qsettings := jsonb_build_object('pmin', v_pmin, 'pmax', v_pmax, 'pstep', v_pstep);
   end if;
 
   if v_qtype = 'mcq' then
@@ -823,9 +855,9 @@ begin
     end if;
   end if;
 
-  insert into public.questions (text, section, qtype) values (v_text, v_section, v_qtype) returning id into v_qid;
+  insert into public.questions (text, section, qtype, qsettings) values (v_text, v_section, v_qtype, v_qsettings) returning id into v_qid;
 
-  if v_qtype = 'essay' then
+  if v_qtype in ('essay', 'percent') then
     return v_qid::text;
   end if;
 
@@ -964,6 +996,11 @@ declare
   v_answered_required int;
   v_qid uuid;
   v_oid uuid;
+  v_qqtype text;
+  v_pmin numeric;
+  v_pmax numeric;
+  v_pstep numeric;
+  v_pct numeric;
   r record;
   x record;
 begin
@@ -1011,7 +1048,7 @@ begin
     end;
     if not exists (
       select 1 from public.options o join public.questions q on q.id = o.question_id
-      where o.id = v_oid and o.question_id = v_qid and q.section = v_sec and q.qtype <> 'essay'
+      where o.id = v_oid and o.question_id = v_qid and q.section = v_sec and q.qtype = 'mcq'
     ) then
       raise exception 'stale_questions';
     end if;
@@ -1021,11 +1058,11 @@ begin
   select count(distinct q.id) into v_answered
   from public.questions q
   where q.section = v_sec and (
-    (q.qtype = 'essay' and exists (
+    ((q.qtype in ('essay', 'percent')) and exists (
       select 1 from jsonb_array_elements(p_texts) e
       where e->>'q' = q.id::text and btrim(coalesce(e->>'t', '')) <> ''
     ))
-    or (q.qtype <> 'essay' and (
+    or (q.qtype = 'mcq' and (
       exists (select 1 from jsonb_array_elements(p_answers) e where e->>'q' = q.id::text)
       or (v_sec = 'survey' and coalesce((q.qsettings->>'manual')::boolean, v_manual, false) and exists (
         select 1 from jsonb_array_elements(p_texts) e
@@ -1049,11 +1086,11 @@ begin
   where q.section = v_sec
     and not coalesce((q.qsettings->>'optional')::boolean, v_optional, false)
     and (
-      (q.qtype = 'essay' and exists (
+      ((q.qtype in ('essay', 'percent')) and exists (
         select 1 from jsonb_array_elements(p_texts) e
         where e->>'q' = q.id::text and btrim(coalesce(e->>'t', '')) <> ''
       ))
-      or (q.qtype <> 'essay' and (
+      or (q.qtype = 'mcq' and (
         exists (select 1 from jsonb_array_elements(p_answers) e where e->>'q' = q.id::text)
         or (v_sec = 'survey' and coalesce((q.qsettings->>'manual')::boolean, v_manual, false) and exists (
           select 1 from jsonb_array_elements(p_texts) e
@@ -1098,13 +1135,47 @@ begin
       end;
       if exists (
         select 1 from public.questions q
-        where q.id = v_qid and q.section = 'survey'
+        where q.id = v_qid and q.section = 'survey' and q.qtype = 'mcq'
           and coalesce((q.qsettings->>'manual')::boolean, v_manual, false)
           and not coalesce((q.qsettings->>'multi')::boolean, v_multi, false)
       ) and exists (
         select 1 from jsonb_array_elements(p_answers) e where e->>'q' = r.qid
       ) then
         raise exception 'manual_or_option';
+      end if;
+    end loop;
+  end if;
+
+  -- بررسی پاسخ‌های درصدی نظرسنجی: عددی، در محدوده و با گام تعیین‌شده
+  if v_sec = 'survey' then
+    for r in
+      select e->>'q' as qid, btrim(coalesce(e->>'t', '')) as txt
+      from jsonb_array_elements(p_texts) e
+    loop
+      begin
+        v_qid := r.qid::uuid;
+      exception when others then
+        continue;
+      end;
+      select q.qtype,
+             coalesce((q.qsettings->>'pmin')::numeric, 0),
+             coalesce((q.qsettings->>'pmax')::numeric, 100),
+             coalesce((q.qsettings->>'pstep')::numeric, 5)
+        into v_qqtype, v_pmin, v_pmax, v_pstep
+      from public.questions q
+      where q.id = v_qid and q.section = 'survey';
+      if not found or v_qqtype <> 'percent' then
+        continue;
+      end if;
+      if r.txt = '' then
+        continue;
+      end if;
+      if r.txt !~ '^[0-9]+(\.[0-9]+)?$' then
+        raise exception 'bad_percent';
+      end if;
+      v_pct := r.txt::numeric;
+      if v_pct < v_pmin or v_pct > v_pmax or mod(v_pct - v_pmin, v_pstep) <> 0 then
+        raise exception 'bad_percent';
       end if;
     end loop;
   end if;
@@ -1145,7 +1216,8 @@ begin
       select 1 from public.questions q
       where q.id = v_qid and q.section = v_sec
         and ((v_sec = 'exam' and q.qtype = 'essay')
-          or (v_sec = 'survey' and coalesce((q.qsettings->>'manual')::boolean, v_manual, false)))
+          or (v_sec = 'survey' and q.qtype = 'percent')
+          or (v_sec = 'survey' and q.qtype = 'mcq' and coalesce((q.qsettings->>'manual')::boolean, v_manual, false)))
     ) then
       insert into public.text_answers (user_id, question_id, text)
       values (v_user.id, v_qid, btrim(r.txt))
@@ -1456,6 +1528,7 @@ as $$
 declare
   v_qid uuid;
   v_sec text;
+  v_qtype text;
   v_out jsonb := '{}'::jsonb;
   k text;
 begin
@@ -1465,7 +1538,7 @@ begin
   exception when others then
     raise exception 'bad_request';
   end;
-  select q.section into v_sec from public.questions q where q.id = v_qid;
+  select q.section, q.qtype into v_sec, v_qtype from public.questions q where q.id = v_qid;
   if v_sec is null then
     raise exception 'not_found';
   end if;
@@ -1481,7 +1554,11 @@ begin
     end loop;
   end if;
 
-  update public.questions set qsettings = v_out where id = v_qid;
+  if v_qtype = 'percent' then
+    update public.questions set qsettings = coalesce(qsettings, '{}'::jsonb) || v_out where id = v_qid;
+  else
+    update public.questions set qsettings = v_out where id = v_qid;
+  end if;
   return true;
 end $$;
 
@@ -1648,7 +1725,7 @@ revoke all on function public.login_user(text, text) from public, anon, authenti
 revoke all on function public.logout_user(text) from public, anon, authenticated;
 revoke all on function public.update_account(text, text, text, text) from public, anon, authenticated;
 revoke all on function public.delete_account(text) from public, anon, authenticated;
-revoke all on function public.add_question(text, text, jsonb, text, text, integer, text) from public, anon, authenticated;
+revoke all on function public.add_question(text, text, jsonb, text, text, integer, text, jsonb) from public, anon, authenticated;
 revoke all on function public.delete_question(text, text) from public, anon, authenticated;
 revoke all on function public.set_question_correct(text, text, text) from public, anon, authenticated;
 revoke all on function public.clear_all(text) from public, anon, authenticated;
@@ -1677,7 +1754,7 @@ grant execute on function public.login_user(text, text) to anon, authenticated;
 grant execute on function public.logout_user(text) to anon, authenticated;
 grant execute on function public.update_account(text, text, text, text) to anon, authenticated;
 grant execute on function public.delete_account(text) to anon, authenticated;
-grant execute on function public.add_question(text, text, jsonb, text, text, integer, text) to anon, authenticated;
+grant execute on function public.add_question(text, text, jsonb, text, text, integer, text, jsonb) to anon, authenticated;
 grant execute on function public.delete_question(text, text) to anon, authenticated;
 grant execute on function public.set_question_correct(text, text, text) to anon, authenticated;
 grant execute on function public.reorder_questions(text, jsonb) to anon, authenticated;

@@ -521,6 +521,43 @@
   .manual-row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; font-size: 12.5px; border-top: 1px dashed var(--line); }
   .manual-name { font-weight: 700; white-space: nowrap; }
   .manual-text { color: var(--ink-soft); text-align: left; word-break: break-word; }
+  .more-details { margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 6px 12px; background: var(--surface-2); }
+  .more-details > summary { cursor: pointer; font-weight: 700; font-size: 13px; color: var(--gold-deep); display: flex; align-items: center; gap: 6px; list-style: none; }
+  .more-details > summary::-webkit-details-marker { display: none; }
+  .more-details > summary .ico { width: 16px; height: 16px; transform: rotate(-90deg); transition: transform .2s ease; }
+  .more-details[open] > summary .ico { transform: none; }
+  .more-rows { margin-top: 6px; }
+  .more-row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; font-size: 12.5px; border-top: 1px dashed var(--line); }
+  .more-name { font-weight: 700; white-space: nowrap; }
+  .more-ans { color: var(--gold-deep); font-weight: 700; text-align: left; word-break: break-word; }
+  .more-empty { font-size: 12.5px; color: var(--muted); padding: 6px 0; }
+  .pct-box { margin-top: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
+  .pct-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; font-size: 13px; color: var(--ink-soft); }
+  .pct-val { font-size: 18px; font-weight: 800; color: var(--gold-deep); flex: none; }
+  .pct-range { width: 100%; accent-color: var(--gold); cursor: pointer; direction: ltr; }
+  .pct-ends { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); direction: ltr; margin-top: 2px; }
+  .pct-manual-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .pct-manual-row label { font-size: 12.5px; font-weight: 600; color: var(--ink-soft); margin: 0; }
+  .pct-num { max-width: 130px; padding: 8px 11px; }
+  .pct-hint { margin: 6px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.8; }
+  .pct-ans { color: var(--gold-deep); font-weight: 800; }
+  .opt-type-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .scope-btn.scope-btn-sm { width: auto; min-width: 132px; padding: 6px 11px; font-size: 12.5px; border-radius: 11px; }
+  .scope-btn.scope-btn-sm .ico { width: 14px; height: 14px; }
+  .opt-type-tools .scope-menu { right: auto; left: 0; min-width: 160px; padding: 6px 4px; }
+  .percent-setup { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
+  .pct-setup-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .pct-setup-row label { font-size: 12.5px; font-weight: 700; margin: 0; }
+  .pct-num-input { max-width: 100px; padding: 8px 11px; }
+  .pct-step-select { max-width: 190px; padding: 8px 11px; }
+  .dual-range { position: relative; height: 30px; direction: ltr; margin: 4px 0 2px; }
+  .dual-track { position: absolute; top: 50%; left: 0; right: 0; height: 6px; transform: translateY(-50%); border-radius: 999px; background: var(--gold-light); overflow: hidden; }
+  .dual-fill { position: absolute; top: 0; bottom: 0; background: var(--gold-grad); }
+  .dual-range input[type=range] { position: absolute; top: 0; left: 0; width: 100%; height: 30px; margin: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; }
+  .dual-range input[type=range]::-webkit-slider-runnable-track { background: none; height: 30px; }
+  .dual-range input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; pointer-events: auto; width: 20px; height: 20px; margin-top: 5px; border-radius: 50%; background: var(--gold-grad); border: 2px solid #fff; box-shadow: 0 2px 6px rgba(120, 90, 20, .35); cursor: grab; }
+  .dual-range input[type=range]::-moz-range-track { background: none; height: 30px; }
+  .dual-range input[type=range]::-moz-range-thumb { pointer-events: auto; width: 18px; height: 18px; border-radius: 50%; background: var(--gold); border: 2px solid #fff; box-shadow: 0 2px 6px rgba(120, 90, 20, .35); cursor: grab; }
 
   /* ---------- empty states ---------- */
   .empty { text-align: center; padding: 40px 22px; max-width: 520px; margin: 0 auto; }
@@ -1175,6 +1212,8 @@
     need_all_answers: 'لطفاً به همه سوال‌ها پاسخ دهید.',
     single_choice_only: 'در هر سوال فقط می‌توانید یک گزینه را انتخاب کنید.',
     manual_or_option: 'در این سوال یا یکی از گزینه‌ها را انتخاب کنید یا پاسخ دستی بنویسید؛ هر دو با هم مجاز نیست.',
+    bad_percent: 'درصد واردشده معتبر نیست. درصد باید بین محدوده تعیین‌شده و با گام مجاز باشد.',
+    bad_pct_settings: 'تنظیمات درصدی درست نیست. محدوده باید بین ۰ تا ۱۰۰ و گام ۵۰، ۲۵، ۲۰، ۱۰، ۵ یا ۲٫۵ باشد.',
     empty_text: 'لطفاً متن پیام را بنویسید.',
     too_long: 'متن پیام بیش از حد طولانی است.',
     user_not_found: 'این حساب دیگر وجود ندارد.',
@@ -1279,7 +1318,8 @@
     settings: { optional: false, multi: false, multiAll: true, multiIds: [], manual: false, manualAll: true, manualIds: [] },
     examSettings: { optional: false }, myVotes: [], userVotes: []
   };
-     var ui = { qSettingsOpen: false, examQSettingsOpen: false, qSettingsTarget: null, qSettingsSection: '', qSettingsDraft: null, qsetClear: {}, scopeOpen: false, manualScopeOpen: false, examQTypeOpen: false, examQType: 'mcq',   resultsViewOpen: false, resultsView: 'overall', doneSection: '', editingUserId: null };
+     var ui = { qSettingsOpen: false, examQSettingsOpen: false, qSettingsTarget: null, qSettingsSection: '', qSettingsDraft: null, qsetClear: {}, scopeOpen: false, manualScopeOpen: false,     examQTypeOpen: false, examQType: 'mcq',   resultsViewOpen: false, resultsView: 'overall', doneSection: '', editingUserId: null,
+    surveyQTypeOpen: false, surveyQType: 'mcq', pctDraft: { min: 0, max: 100, step: 5 } };
 
   function loadPrefs() {
     var raw = null;
@@ -1312,9 +1352,13 @@
   function sortMsgs(list) { return list.slice().sort(function (a, b) { return (a.at || 0) - (b.at || 0); }); }
   function lastMsgAt(chat) { var m = chat.messages[chat.messages.length - 1]; return m ? (m.at || 0) : 0; }
   function totalVotesAll() {
-    return surveyQuestionsCounted().reduce(function (sum, q) {
-      return sum + q.options.reduce(function (a, o) { return a + (Number(o.votes) || 0); }, 0);
+    var sum = surveyQuestionsCounted().reduce(function (acc, q) {
+      return acc + (q.options || []).reduce(function (a, o) { return a + (Number(o.votes) || 0); }, 0);
     }, 0);
+    surveyQuestionsCounted().forEach(function (q) {
+      if (qIsPercent(q)) sum += questionUserResponses(q).length;
+    });
+    return sum;
   }
 
   /* ---------- notification dots (per-user, per-browser "seen" state) ---------- */
@@ -2156,7 +2200,11 @@
           '<button type="button" class="icon-btn danger" data-action="del-q" data-id="' + q.id + '" title="حذف سوال" aria-label="حذف سوال">' + icon('trash') + '</button>' +
         '</div>' +
         '<div class="admin-q-opts">' +
-          q.options.map(function (o) { return '<span class="chip">' + esc(o.text) + '<b>' + faNum(o.votes) + ' رأی</b></span>'; }).join('') +
+          (qIsPercent(q)
+            ? '<span class="chip top">درصدی</span>' +
+              '<span class="chip">' + faNum(qPctCfg(q).min) + '٪ تا ' + faNum(qPctCfg(q).max) + '٪</span>' +
+              '<span class="chip">گام ' + faNum(qPctCfg(q).step) + '٪</span>'
+            : (q.options || []).map(function (o) { return '<span class="chip">' + esc(o.text) + '<b>' + faNum(o.votes) + ' رأی</b></span>'; }).join('')) +
         '</div>' +
       '</div>';
     }).join('');
@@ -2279,6 +2327,7 @@
     var tq = perQ ? findQuestionById(ui.qSettingsTarget) : null;
     if (perQ && !tq) return '';
     var d = ui.qSettingsDraft || {};
+    var tqPct = perQ && tq && qIsPercent(tq);
     return '<div class="qset-overlay" id="qsetOverlay">' +
       '<div class="card form-card qset-card" id="qSettingsCard" role="dialog" aria-modal="true" aria-labelledby="qsetTitle">' +
         '<div class="qset-head">' +
@@ -2286,11 +2335,11 @@
           '<button type="button" class="icon-btn" data-action="qset-cancel" title="بستن" aria-label="بستن">' + icon('close') + '</button>' +
         '</div>' +
         (perQ && tq ? '<p class="qset-qtext">' + esc(tq.text) + '</p>' : '') +
-        '<p class="quick-help">' + (perQ ? 'این تنظیمات فقط روی همین سوال اعمال می‌شود.' : 'این تنظیمات روی همه سوال‌های نظرسنجی اعمال می‌شود.') + '</p>' +
+        '<p class="quick-help">' + (tqPct ? 'این سوال درصدی است؛ فقط اجباری یا اختیاری بودن پاسخ قابل تغییر است.' : (perQ ? 'این تنظیمات فقط روی همین سوال اعمال می‌شود.' : 'این تنظیمات روی همه سوال‌های نظرسنجی اعمال می‌شود.')) + '</p>' +
         '<div class="qset-rows">' +
           qsetRow('optional', 'checkCircle', 'پاسخ به همه سوال‌ها لازم نیست', 'وقتی روشن باشد، کاربران می‌توانند فقط به بعضی سوال‌ها جواب دهند و لازم نیست به همه پاسخ دهند.', !!d.optional, !perQ && surveyKeyMixed('optional')) +
-          qsetRow('multi', 'list', 'انتخاب چند گزینه در یک سوال', 'وقتی روشن باشد، کاربر می‌تواند در هر سوال بیش از یک گزینه انتخاب کند.', !!d.multi, !perQ && surveyKeyMixed('multi')) +
-          qsetRow('manual', 'edit', 'پاسخ دستی (متنی) برای سوال‌ها', 'وقتی روشن باشد، کاربر می‌تواند برای سوال‌های نظرسنجی پاسخ متنی بنویسد.', !!d.manual, !perQ && surveyKeyMixed('manual')) +
+          (tqPct ? '' : qsetRow('multi', 'list', 'انتخاب چند گزینه در یک سوال', 'وقتی روشن باشد، کاربر می‌تواند در هر سوال بیش از یک گزینه انتخاب کند.', !!d.multi, !perQ && surveyKeyMixed('multi'))) +
+          (tqPct ? '' : qsetRow('manual', 'edit', 'پاسخ دستی (متنی) برای سوال‌ها', 'وقتی روشن باشد، کاربر می‌تواند برای سوال‌های نظرسنجی پاسخ متنی بنویسد.', !!d.manual, !perQ && surveyKeyMixed('manual'))) +
         '</div>' +
         qsetActionsHTML() +
       '</div>' +
@@ -2350,7 +2399,8 @@
       if (!q) { closeQSettings(); return; }
       var d0 = ui.qSettingsDraft || {};
       var ov = {};
-      ['optional', 'multi', 'manual'].forEach(function (k) {
+      var keys = qIsPercent(q) ? ['optional'] : ['optional', 'multi', 'manual'];
+      keys.forEach(function (k) {
         if (!!d0[k] !== !!state.settings[k]) ov[k] = !!d0[k];
       });
       runTask(function () {
@@ -2486,7 +2536,60 @@
     saveSurveySettings();
   }
 
+  function surveyQTypeLabel() { return ui.surveyQType === 'percent' ? 'گزینه درصدی' : 'گزینه‌های متنی'; }
+  function pctDraft() {
+    if (!ui.pctDraft) ui.pctDraft = { min: 0, max: 100, step: 5 };
+    return ui.pctDraft;
+  }
+  function paintPctDual() {
+    var d = pctDraft();
+    var rMin = $('#pctMinRange'), rMax = $('#pctMaxRange'), nMin = $('#pctMinInput'), nMax = $('#pctMaxInput'), fill = $('#pctFill'), sel = $('#pctStepSel');
+    if (rMin) rMin.value = d.min;
+    if (rMax) rMax.value = d.max;
+    if (nMin) nMin.value = d.min;
+    if (nMax) nMax.value = d.max;
+    if (sel) sel.value = String(d.step);
+    if (fill) { fill.style.left = d.min + '%'; fill.style.right = (100 - d.max) + '%'; }
+  }
+  function handlePctDraftRange(t) {
+    var d = pctDraft();
+    var v = Number(t.value);
+    if (!isFinite(v)) return;
+    if (t.id === 'pctMinRange') d.min = Math.min(Math.max(0, Math.round(v)), d.max - 1);
+    else if (t.id === 'pctMaxRange') d.max = Math.max(Math.min(100, Math.round(v)), d.min + 1);
+    paintPctDual();
+  }
+  function handlePctDraftNumber(t) {
+    var d = pctDraft();
+    var v = Number(toEnDigits(t.value));
+    if (!isFinite(v)) { paintPctDual(); return; }
+    v = Math.round(Math.max(0, Math.min(100, v)));
+    if (t.id === 'pctMinInput') d.min = Math.min(v, d.max - 1);
+    else if (t.id === 'pctMaxInput') d.max = Math.max(v, d.min + 1);
+    paintPctDual();
+  }
+  function handlePctDraftStep(t) {
+    var st = Number(t.value);
+    var d = pctDraft();
+    if ([50, 25, 20, 10, 5, 2.5].indexOf(st) !== -1) d.step = st;
+    paintPctDual();
+  }
+  function applySurveyTypeUI() {
+    var isPct = ui.surveyQType === 'percent';
+    var opts = $('#adminOptsBlock'), pct = $('#percentSetupBlock');
+    var box = $('#surveyQTypeBox'), menu = $('#surveyQTypeMenu'), btn = box ? box.querySelector('.scope-btn') : null;
+    var lab = $('#surveyQTypeLabel');
+    if (opts) opts.hidden = isPct;
+    if (pct) pct.hidden = !isPct;
+    if (lab) lab.textContent = surveyQTypeLabel();
+    if (box) box.classList.toggle('open', ui.surveyQTypeOpen);
+    if (menu) menu.hidden = !ui.surveyQTypeOpen;
+    if (btn) btn.setAttribute('aria-expanded', ui.surveyQTypeOpen ? 'true' : 'false');
+    $$('#surveyQTypeMenu [data-qtype]').forEach(function (b) { b.classList.toggle('active', b.dataset.qtype === ui.surveyQType); });
+    paintPctDual();
+  }
   function renderAdminInto(wrap) {
+    var pd = pctDraft();
     wrap.innerHTML =
       '<div class="card form-card">' +
         '<div class="form-head">' +
@@ -2497,9 +2600,45 @@
         '<input type="text" id="qText" class="input" placeholder="مثلاً: کدام شهر بیشترین جمعیت را دارد؟" maxlength="300" autocomplete="off">' +
         '<div class="label-row">' +
           '<span class="label">گزینه‌ها</span>' +
-          '<button type="button" class="btn btn-soft btn-sm" data-action="add-opt">' + icon('plus') + ' افزودن گزینه</button>' +
+          '<div class="opt-type-tools">' +
+            '<button type="button" class="btn btn-soft btn-sm" data-action="add-opt">' + icon('plus') + ' افزودن گزینه</button>' +
+            '<div class="scope-box' + (ui.surveyQTypeOpen ? ' open' : '') + '" id="surveyQTypeBox">' +
+              '<button type="button" class="scope-btn scope-btn-sm" data-action="toggle-survey-qtype" aria-expanded="' + (ui.surveyQTypeOpen ? 'true' : 'false') + '"><span id="surveyQTypeLabel">' + surveyQTypeLabel() + '</span>' + icon('chevronLeft') + '</button>' +
+              '<div class="scope-menu rview-menu" id="surveyQTypeMenu"' + (ui.surveyQTypeOpen ? '' : ' hidden') + '>' +
+                '<button type="button" class="rview-item' + (ui.surveyQType === 'mcq' ? ' active' : '') + '" data-action="set-survey-qtype" data-qtype="mcq">گزینه‌های متنی</button>' +
+                '<button type="button" class="rview-item' + (ui.surveyQType === 'percent' ? ' active' : '') + '" data-action="set-survey-qtype" data-qtype="percent">گزینه درصدی</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
         '</div>' +
-        '<div id="optionList" class="opt-rows"></div>' +
+        '<div id="adminOptsBlock"' + (ui.surveyQType === 'percent' ? ' hidden' : '') + '>' +
+          '<div id="optionList" class="opt-rows"></div>' +
+        '</div>' +
+        '<div class="percent-setup" id="percentSetupBlock"' + (ui.surveyQType === 'percent' ? '' : ' hidden') + '>' +
+          '<div class="pct-setup-row">' +
+            '<label for="pctMinInput">کمترین درصد</label>' +
+            '<input type="number" id="pctMinInput" class="input pct-num-input" min="0" max="100" step="1" value="' + pd.min + '">' +
+            '<label for="pctMaxInput">بیشترین درصد</label>' +
+            '<input type="number" id="pctMaxInput" class="input pct-num-input" min="0" max="100" step="1" value="' + pd.max + '">' +
+          '</div>' +
+          '<div class="dual-range" id="pctDual">' +
+            '<div class="dual-track"><div class="dual-fill" id="pctFill"></div></div>' +
+            '<input type="range" id="pctMinRange" min="0" max="100" step="1" value="' + pd.min + '" aria-label="کمترین درصد">' +
+            '<input type="range" id="pctMaxRange" min="0" max="100" step="1" value="' + pd.max + '" aria-label="بیشترین درصد">' +
+          '</div>' +
+          '<div class="pct-setup-row" style="margin-bottom:0">' +
+            '<label for="pctStepSel">اختلاف بین درصدها</label>' +
+            '<select id="pctStepSel" class="input pct-step-select">' +
+              '<option value="50"' + (pd.step === 50 ? ' selected' : '') + '>۵۰ تا ۵۰ تا</option>' +
+              '<option value="25"' + (pd.step === 25 ? ' selected' : '') + '>۲۵ تا ۲۵ تا</option>' +
+              '<option value="20"' + (pd.step === 20 ? ' selected' : '') + '>۲۰ تا ۲۰ تا</option>' +
+              '<option value="10"' + (pd.step === 10 ? ' selected' : '') + '>۱۰ تا ۱۰ تا</option>' +
+              '<option value="5"' + (pd.step === 5 ? ' selected' : '') + '>۵ تا ۵ تا</option>' +
+              '<option value="2.5"' + (pd.step === 2.5 ? ' selected' : '') + '>۲٫۵ تا ۲٫۵ تا</option>' +
+            '</select>' +
+          '</div>' +
+          '<p class="pct-hint">کاربران به جای انتخاب گزینه، با دستگیره یا نوشتن عدد درصد ثبت می‌کنند. مثلاً با گام ۱۰، درصد ۵۵ ثبت نمی‌شود.</p>' +
+        '</div>' +
         '<p id="adminMsg" class="form-error"></p>' +
         '<div class="form-actions">' +
           '<button type="button" id="addQBtn" class="btn btn-gold" data-action="add-q">' + icon('plus') + ' ثبت سوال</button>' +
@@ -2509,23 +2648,41 @@
       '<div class="card form-card quick-card" id="quickCard" hidden>' +
         '<div class="quick-head"><h3>' + icon('sparkle') + ' وارد کردن سریع سوال‌ها</h3></div>' +
         '<p class="quick-help">چند سوال را با گزینه‌هایشان یک‌جا بنویسید؛ سایت خودش آن‌ها را جدا می‌کند. قالب هر سوال:</p>' +
-        '<pre class="quick-sample">*متن سوال*\n-گزینه ۱-\n-گزینه ۲-</pre>' +
+        '<pre class="quick-sample">*متن سوال*\n-گزینه ۱-\n-گزینه ۲-\n\n*متن سوال درصدی*\n_0-100_5_</pre>' +
         '<p class="quick-help">سوال را بین دو <b>*</b> و هر گزینه را در خط بعدی بین دو <b>-</b> بنویسید. حداقل دو گزینه لازم است. برای سوال بعدی، سوال جدید را در خط بعد بنویسید.</p>' +
-        '<textarea id="quickText" class="input quick-input" rows="7" placeholder="*آیا خوب هستید؟*\n-بله-\n-خیر-" autocomplete="off"></textarea>' +
+        '<p class="quick-help">برای سوال درصدی، بعد از خط سوال، خط محدوده را به شکل <b>_0-100_5_</b> بنویسید؛ ۰ تا ۱۰۰ محدوده درصد و ۵ اختلاف بین درصدهاست (فقط ۵۰، ۲۵، ۲۰، ۱۰، ۵ یا ۲٫۵).</p>' +
+        '<textarea id="quickText" class="input quick-input" rows="7" placeholder="*آیا خوب هستید؟*\n-بله-\n-خیر-\n\n*میزان رضایت شما چند درصد است؟*\n_0-100_5_" autocomplete="off"></textarea>' +
         '<p id="quickMsg" class="form-error"></p>' +
         '<div class="form-actions"><button type="button" class="btn btn-gold" data-action="quick-submit">' + icon('check') + ' ثبت همه سوال‌ها</button></div>' +
       '</div>' +
       '<div class="card list-card"><div id="adminListWrap">' + adminListHTML() + '</div></div>';
     addOptionRow();
     addOptionRow();
+    applySurveyTypeUI();
     if (ui.qSettingsOpen) applyQSettingsUI();
   }
   function handleAddQuestion() {
     var qText = $('#qText'), list = $('#optionList');
     if (!qText || !list) return;
     var text = qText.value.trim();
-    var opts = $$('.opt-input', list).map(function (i) { return i.value.trim(); }).filter(function (v) { return v.length > 0; });
     if (!text) { showAdminMsg('لطفاً متن سوال را بنویسید.'); try { qText.focus(); } catch (e) {} return; }
+    if (ui.surveyQType === 'percent') {
+      var pd = pctDraft();
+      if (!(pd.min >= 0 && pd.max <= 100 && pd.min < pd.max)) { showAdminMsg('محدوده درصد باید بین ۰ تا ۱۰۰ و کمترین کمتر از بیشترین باشد.'); return; }
+      if ([50, 25, 20, 10, 5, 2.5].indexOf(Number(pd.step)) === -1) { showAdminMsg('اختلاف بین درصدها فقط می‌تواند ۵۰، ۲۵، ۲۰، ۱۰، ۵ یا ۲٫۵ باشد.'); return; }
+      hideAdminMsg();
+      runTask(function () {
+        return rpc('add_question', { p_token: token, p_text: text, p_options: [], p_section: 'survey', p_correct: null, p_correct_index: null, p_qtype: 'percent', p_qsettings: { pmin: pd.min, pmax: pd.max, pstep: pd.step } }).then(function () { return pull(); });
+      }, function () {
+        refresh();
+        toast('سوال درصدی با موفقیت اضافه شد.');
+        var q2 = $('#qText'); if (q2) { try { q2.focus(); } catch (e) {} }
+      }, function (err) {
+        showAdminMsg(errText(err, 'ثبت سوال انجام نشد. دوباره تلاش کنید.'));
+      });
+      return;
+    }
+    var opts = $$('.opt-input', list).map(function (i) { return i.value.trim(); }).filter(function (v) { return v.length > 0; });
     if (opts.length < 2) { showAdminMsg('حداقل دو گزینه را پر کنید.'); return; }
     hideAdminMsg();
     runTask(function () {
@@ -2552,14 +2709,28 @@
       if (!s) continue;
       var startsStar = s.charAt(0) === '*', endsStar = s.charAt(s.length - 1) === '*';
       var startsDash = s.charAt(0) === '-', endsDash = s.charAt(s.length - 1) === '-';
+      var startsUnderscore = s.charAt(0) === '_', endsUnderscore = s.charAt(s.length - 1) === '_';
       if (startsStar || endsStar) {
         var q = s;
         if (startsStar) q = q.slice(1);
         if (q.charAt(q.length - 1) === '*') q = q.slice(0, -1);
         q = q.trim();
         if (!q) return { items: [], error: 'خط ' + faNum(i + 1) + ': متن سوال خالی است.' };
-        cur = { text: q, options: [] };
+        cur = { text: q, options: [], qtype: 'mcq' };
         items.push(cur);
+      } else if (startsUnderscore || endsUnderscore) {
+        if (!cur) return { items: [], error: 'خط ' + faNum(i + 1) + ': قبل از محدوده درصد باید سوال را با *...* بنویسید.' };
+        var spec = s;
+        if (startsUnderscore) spec = spec.slice(1);
+        if (spec.charAt(spec.length - 1) === '_') spec = spec.slice(0, -1);
+        var specParts = spec.split('_');
+        if (specParts.length !== 2) return { items: [], error: 'خط ' + faNum(i + 1) + ': قالب درصد درست نیست. نمونه: _0-100_5_' };
+        var rng = specParts[0].trim().match(/^([0-9]+(?:\.[0-9]+)?)\s*-\s*([0-9]+(?:\.[0-9]+)?)$/);
+        if (!rng) return { items: [], error: 'خط ' + faNum(i + 1) + ': محدوده درصد را مثل _0-100_5_ بنویسید.' };
+        var pmin = Number(rng[1]), pmax = Number(rng[2]), pstep = Number(specParts[1].trim());
+        if (!(pmin >= 0 && pmax <= 100 && pmin < pmax)) return { items: [], error: 'خط ' + faNum(i + 1) + ': محدوده درصد باید بین ۰ تا ۱۰۰ و کمترین کمتر از بیشترین باشد.' };
+        if ([50, 25, 20, 10, 5, 2.5].indexOf(pstep) === -1) return { items: [], error: 'خط ' + faNum(i + 1) + ': اختلاف بین درصدها فقط ۵۰، ۲۵، ۲۰، ۱۰، ۵ یا ۲٫۵ می‌تواند باشد.' };
+        cur.qtype = 'percent'; cur.options = []; cur.pmin = pmin; cur.pmax = pmax; cur.pstep = pstep;
       } else if (startsDash || endsDash) {
         var o = s;
         if (startsDash) o = o.slice(1);
@@ -2573,6 +2744,7 @@
     }
     if (!items.length) return { items: [], error: 'هنوز متنی وارد نکرده‌اید. سوال‌ها را در قالب نمونه بنویسید.' };
     for (var j = 0; j < items.length; j++) {
+      if (items[j].qtype === 'percent') continue;
       if (items[j].options.length < 2) return { items: [], error: 'سوال ' + faNum(j + 1) + ' («' + truncate(items[j].text, 40) + '») باید حداقل دو گزینه داشته باشد.' };
     }
     return { items: items, error: '' };
@@ -2588,7 +2760,12 @@
       var chain = Promise.resolve();
       items.forEach(function (it) {
         chain = chain.then(function () {
-                     return rpc('add_question', { p_token: token, p_text: it.text, p_options: it.options, p_section: 'survey', p_correct: null, p_correct_index: null, p_qtype: 'mcq' });
+          var pctIt = it.qtype === 'percent';
+          return rpc('add_question', {
+            p_token: token, p_text: it.text, p_options: pctIt ? [] : it.options, p_section: 'survey',
+            p_correct: null, p_correct_index: null, p_qtype: pctIt ? 'percent' : 'mcq',
+            p_qsettings: pctIt ? { pmin: it.pmin, pmax: it.pmax, pstep: it.pstep } : null
+          });
         });
       });
       return chain.then(function () { return pull(); });
@@ -2707,18 +2884,101 @@
     (Array.isArray(answers) ? answers : []).forEach(function (a) {
       var key = String(a.q);
       var q = findQuestionById(a.q);
-      if (!map[key]) { map[key] = { q: q, opts: [], text: '' }; order.push(key); }
+      if (!map[key]) { map[key] = { q: q, opts: [], text: '', pct: null }; order.push(key); }
       if (a.o) {
         var opt = q ? (q.options || []).filter(function (o) { return String(o.id) === String(a.o); })[0] : null;
         var label = opt ? opt.text : '—';
         if (map[key].opts.indexOf(label) === -1) map[key].opts.push(label);
       }
-      if (a.t && !map[key].text) map[key].text = String(a.t);
+      if (a.t) {
+        if (map[key].q && qIsPercent(map[key].q)) {
+          if (map[key].pct == null) map[key].pct = String(a.t);
+        } else if (!map[key].text) {
+          map[key].text = String(a.t);
+        }
+      }
     });
     return order.map(function (k) { return map[k]; });
   }
+  function groupAnswerHTML(g) {
+    if (g && g.pct != null) {
+      var num = Number(toEnDigits(String(g.pct)));
+      return '<span class="pct-ans">' + esc(isFinite(num) ? pctFmt(num) : String(g.pct)) + '</span>';
+    }
+    return answerPartsHTML(g.opts, g.text);
+  }
+  function optIndexById(q, oid) {
+    if (!q) return -1;
+    return (q.options || []).findIndex(function (o) { return String(o.id) === String(oid); });
+  }
+  function questionUserResponses(q) {
+    var out = [];
+    if (!isAdmin() || !Array.isArray(state.userVotes)) return out;
+    var isPct = qIsPercent(q);
+    state.userVotes.forEach(function (uvr) {
+      var u = userById(uvr.userId);
+      var name = u ? u.name : 'کاربر';
+      var ans = (Array.isArray(uvr.answers) ? uvr.answers : []).filter(function (a) { return String(a.q) === String(q.id); });
+      if (!ans.length) return;
+      if (isPct) {
+        var pctVal = null;
+        ans.forEach(function (a) {
+          if (pctVal !== null) return;
+          if (a.t == null || String(a.t).trim() === '') return;
+          var num = Number(toEnDigits(String(a.t)));
+          if (isFinite(num)) pctVal = num;
+        });
+        if (pctVal !== null) out.push({ name: name, sort: pctVal, label: pctFmt(pctVal) });
+        return;
+      }
+      var idxs = [], manualTxt = '';
+      ans.forEach(function (a) {
+        if (a.o) {
+          var i = optIndexById(q, a.o);
+          if (i !== -1 && idxs.indexOf(i) === -1) idxs.push(i);
+        }
+        if (a.t && !manualTxt) manualTxt = String(a.t).trim();
+      });
+      if (idxs.length) {
+        idxs.sort(function (a, b) { return a - b; });
+        var labels = idxs.map(function (i) { return (q.options[i] || {}).text || ''; }).filter(Boolean);
+        out.push({ name: name, sort: idxs[0], label: labels.join(' | ') });
+      } else if (manualTxt) {
+        out.push({ name: name, sort: 999999, label: 'پاسخ دستی: ' + manualTxt });
+      }
+    });
+    out.sort(function (a, b) {
+      if (a.sort !== b.sort) return isPct ? b.sort - a.sort : a.sort - b.sort;
+      return String(a.name).localeCompare(String(b.name), 'fa');
+    });
+    return out;
+  }
+  function percentStats(q) {
+    var items = questionUserResponses(q);
+    var sum = items.reduce(function (a, m) { return a + (Number(m.sort) || 0); }, 0);
+    var avg = items.length ? Math.round((sum / items.length) * 10) / 10 : 0;
+    return { count: items.length, avg: avg, items: items };
+  }
+  function moreDetailsHTML(q) {
+    var items = questionUserResponses(q);
+    var inner = items.length
+      ? items.map(function (m) {
+          return '<div class="more-row"><span class="more-name">' + esc(m.name) + '</span><span class="more-ans">' + esc(m.label) + '</span></div>';
+        }).join('')
+      : '<div class="more-empty">هنوز کسی به این سوال پاسخ نداده است.</div>';
+    return '<details class="more-details"><summary>' + icon('chevronLeft') + ' مشخصات بیشتر' + (items.length ? ' (' + faNum(items.length) + ')' : '') + '</summary>' +
+      '<div class="more-rows">' + inner + '</div></details>';
+  }
+  function printDetailsHTML(items) {
+    if (!items.length) return '';
+    return '<div class="detail-box"><div class="detail-head">مشخصات بیشتر (' + faNum(items.length) + ' نفر)</div>' +
+      items.map(function (m) {
+        return '<div class="detail-row"><span class="detail-name">' + esc(m.name) + '</span><span class="detail-ans">' + esc(m.label) + '</span></div>';
+      }).join('') + '</div>';
+  }
   function manualAnswersForQuestion(q) {
     var out = [];
+    if (qIsPercent(q)) return out;
     if (!isAdmin() || !Array.isArray(state.userVotes)) return out;
     state.userVotes.forEach(function (uvr) {
       var u = userById(uvr.userId);
@@ -2791,9 +3051,29 @@
           '<div class="stat"><span class="stat-icon">' + icon('vote') + '</span><div><b>' + faNum(totalVotesAll()) + '</b><span>رأی ثبت‌شده</span></div></div>' +
         '</div>';
       qs.forEach(function (q, qi) {
-        var total = q.options.reduce(function (a, o) { return a + (Number(o.votes) || 0); }, 0);
-        var max = q.options.reduce(function (m, o) { return Math.max(m, Number(o.votes) || 0); }, 0);
-        var rows = q.options.map(function (o) {
+        if (qIsPercent(q)) {
+          var pstats = percentStats(q);
+          var pctRow = '<div class="res-row top">' +
+            '<div class="res-line">' +
+              '<span class="res-name">' + icon('starFill') + '<span>میانگین درصدها</span></span>' +
+              '<span class="res-stats"><b>' + esc(pctFmt(pstats.avg)) + '</b><span>' + faNum(pstats.count) + ' نفر</span></span>' +
+            '</div>' +
+            '<div class="bar"><i data-w="' + Math.max(0, Math.min(100, pstats.avg)) + '"></i></div>' +
+          '</div>';
+          html += '<article class="card res-card">' +
+            '<div class="res-head">' +
+              '<span class="num-badge">' + faNum(qi + 1) + '</span>' +
+              '<h3 class="res-title">' + esc(q.text) + '</h3>' +
+              '<span class="votes-pill">' + icon('users') + faNum(pstats.count) + ' نفر</span>' +
+            '</div>' +
+            (pstats.count ? pctRow : '<div class="res-empty">هنوز پاسخی برای این سوال ثبت نشده است.</div>') +
+            moreDetailsHTML(q) +
+          '</article>';
+          return;
+        }
+        var total = (q.options || []).reduce(function (a, o) { return a + (Number(o.votes) || 0); }, 0);
+        var max = (q.options || []).reduce(function (m, o) { return Math.max(m, Number(o.votes) || 0); }, 0);
+        var rows = (q.options || []).map(function (o) {
           var votes = Number(o.votes) || 0;
           var pct = total ? Math.round((votes / total) * 100) : 0;
           var isTop = total > 0 && votes === max;
@@ -2814,6 +3094,7 @@
           '</div>' +
           (total ? rows : (manualBox ? '' : '<div class="res-empty">هنوز پاسخی برای این سوال ثبت نشده است.</div>')) +
           manualBox +
+          moreDetailsHTML(q) +
         '</article>';
       });
     } else {
@@ -2832,7 +3113,7 @@
           var answers = uvr.answers;
           var groups = groupedSurveyAnswers(answers);
           var detail = groups.map(function (g) {
-            var inner = answerPartsHTML(g.opts, g.text);
+            var inner = groupAnswerHTML(g);
             return '<div class="per-user-line"><span class="per-user-q">' + esc(g.q ? g.q.text : '—') + '</span><span class="per-user-a' + (g.text ? ' wrap' : '') + '">' + inner + '</span></div>';
           }).join('');
           return '<div class="per-user-row" data-userid="' + uvr.userId + '">' +
@@ -2861,6 +3142,26 @@
 
   /* ---------- print / save results as PDF ---------- */
   function printResults() {
+    if (!surveyQuestionsCounted().length) { toast('هنوز نتیجه‌ای برای چاپ نیست.'); return; }
+    $('#modalRoot').innerHTML =
+      '<div class="modal-overlay">' +
+        '<div class="modal" role="dialog" aria-modal="true">' +
+          '<span class="modal-icon info">' + icon('printer') + '</span>' +
+          '<h3>چاپ PDF نتایج</h3>' +
+          '<p>آیا مشخصات بیشتر (نام افراد به ترتیب پاسخ، کنار هر سوال) هم در PDF چاپ شود؟</p>' +
+          '<div class="modal-actions" style="flex-wrap:wrap">' +
+            '<button type="button" class="btn btn-ghost" data-action="modal-cancel">انصراف</button>' +
+            '<button type="button" class="btn btn-soft" id="prNoDetails">چاپ بدون مشخصات بیشتر</button>' +
+            '<button type="button" class="btn btn-gold" id="prWithDetails">چاپ با مشخصات بیشتر</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    var bNo = document.getElementById('prNoDetails'), bYes = document.getElementById('prWithDetails');
+    if (bNo) bNo.addEventListener('click', function () { closeModal(); doPrintResults(false); });
+    if (bYes) bYes.addEventListener('click', function () { closeModal(); doPrintResults(true); });
+    setTimeout(function () { var c = $('.modal [data-action="modal-cancel"]'); if (c) { try { c.focus(); } catch (e) {} } }, 30);
+  }
+  function doPrintResults(withDetails) {
     if (!state.questions.length) { toast('هنوز نتیجه‌ای برای چاپ نیست.'); return; }
     var ff = '';
     try {
@@ -2877,9 +3178,23 @@
     var dateStr = '';
     try { dateStr = new Date().toLocaleDateString('fa-IR', { year: 'numeric', month: 'long', day: 'numeric' }); } catch (e) {}
     var qHtml = qs.map(function (q, qi) {
-      var total = q.options.reduce(function (a, o) { return a + (Number(o.votes) || 0); }, 0);
-      var max = q.options.reduce(function (m, o) { return Math.max(m, Number(o.votes) || 0); }, 0);
-      var rows = q.options.map(function (o) {
+      if (qIsPercent(q)) {
+        var pst = percentStats(q);
+        var prow = '<div class="q-row top">' +
+          '<div class="q-line"><span class="q-name">★ میانگین درصدها</span>' +
+          '<span class="q-stats"><b>' + faNum(pst.avg) + '٪</b> · ' + faNum(pst.count) + ' نفر</span></div>' +
+          '<div class="q-bar"><i style="width:' + Math.max(0, Math.min(100, pst.avg)) + '%"></i></div>' +
+        '</div>';
+        return '<section class="q-card">' +
+          '<div class="q-head"><span class="q-num">' + faNum(qi + 1) + '</span><h2>' + esc(q.text) + '</h2>' +
+          '<span class="q-pill">' + faNum(pst.count) + ' نفر</span></div>' +
+          (pst.count ? prow : '<p class="q-empty">هنوز پاسخی برای این سوال ثبت نشده است.</p>') +
+          (withDetails ? printDetailsHTML(pst.items) : '') +
+        '</section>';
+      }
+      var total = (q.options || []).reduce(function (a, o) { return a + (Number(o.votes) || 0); }, 0);
+      var max = (q.options || []).reduce(function (m, o) { return Math.max(m, Number(o.votes) || 0); }, 0);
+      var rows = (q.options || []).map(function (o) {
         var votes = Number(o.votes) || 0;
         var pct = total ? Math.round((votes / total) * 100) : 0;
         var isTop = total > 0 && votes === max;
@@ -2894,11 +3209,13 @@
         manual.map(function (m) {
           return '<div class="manual-row"><span class="manual-name">' + esc(m.name) + '</span><span class="manual-text">' + esc(m.text) + '</span></div>';
         }).join('') + '</div>' : '';
+      var detHtml = withDetails ? printDetailsHTML(questionUserResponses(q)) : '';
       return '<section class="q-card">' +
         '<div class="q-head"><span class="q-num">' + faNum(qi + 1) + '</span><h2>' + esc(q.text) + '</h2>' +
         '<span class="q-pill">' + faNum(total) + ' رأی</span></div>' +
         (total ? rows : (manual.length ? '' : '<p class="q-empty">هنوز پاسخی برای این سوال ثبت نشده است.</p>')) +
         manualHtml +
+        detHtml +
       '</section>';
     }).join('');
     var body =
@@ -2947,6 +3264,11 @@
       '.manual-row { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: 11.5px; border-top: 1px dashed rgba(196,154,44,.3); }',
       '.manual-name { font-weight: 700; white-space: nowrap; }',
       '.manual-text { color: #5d5340; }',
+      '.detail-box { margin-top: 10px; border: 1px solid rgba(196,154,44,.4); border-radius: 10px; padding: 8px 10px; background: #fff; }',
+      '.detail-head { font-size: 12px; font-weight: 800; color: #8f6a12; margin-bottom: 4px; }',
+      '.detail-row { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; font-size: 11.5px; border-top: 1px dashed rgba(196,154,44,.3); }',
+      '.detail-name { font-weight: 700; white-space: nowrap; }',
+      '.detail-ans { color: #5d5340; }',
       '.rpt-foot { margin-top: 14px; padding-top: 8px; border-top: 1px solid rgba(196,154,44,.35); text-align: center; font-size: 11px; color: #8b7e66; }'
     ].join('\n');
     var old = document.getElementById('printFrame');
@@ -2981,7 +3303,7 @@
     });
     var groups = groupedSurveyAnswers(answers);
     var rows = groups.map(function (g) {
-      return '<div class="pu-row"><span class="pu-q">' + esc(g.q ? g.q.text : '—') + '</span><span class="pu-a' + (g.text ? ' wrap' : '') + '">' + answerPartsHTML(g.opts, g.text) + '</span></div>';
+      return '<div class="pu-row"><span class="pu-q">' + esc(g.q ? g.q.text : '—') + '</span><span class="pu-a' + (g.text ? ' wrap' : '') + '">' + groupAnswerHTML(g) + '</span></div>';
     }).join('');
     return '<section class="pu-card">' +
       '<div class="pu-head"><span class="pu-avatar">' + esc(initialOf(name)) + '</span><div><b>' + esc(name) + '</b><small>' + (phone ? faDigits(phone) : '') + '</small></div><span class="pu-count">' + faNum(groups.length) + ' پاسخ</span></div>' +
@@ -3139,11 +3461,32 @@
     });
   }
   function surveyQuestionsCounted() { return surveyQuestions(); }
+  function qIsPercent(q) { return !!q && q.qtype === 'percent'; }
+  function qPctCfg(q) {
+    var s = (q && q.qsettings) || {};
+    var allowed = [50, 25, 20, 10, 5, 2.5];
+    var min = Number(s.pmin), max = Number(s.pmax), step = Number(s.pstep);
+    if (!isFinite(min)) min = 0;
+    if (!isFinite(max)) max = 100;
+    if (allowed.indexOf(step) === -1) step = 5;
+    min = Math.max(0, Math.min(100, min));
+    max = Math.max(0, Math.min(100, max));
+    if (max <= min) { min = 0; max = 100; }
+    return { min: min, max: max, step: step };
+  }
+  function pctValid(cfg, val) {
+    if (!isFinite(val)) return false;
+    if (val < cfg.min || val > cfg.max) return false;
+    var steps = (val - cfg.min) / cfg.step;
+    return Math.abs(steps - Math.round(steps)) < 1e-9;
+  }
+  function pctCanon(val) { return String(Math.round(Number(val) * 100) / 100); }
+  function pctFmt(val) { return faNum(Number(val)) + '٪'; }
   function qIsMulti(q) {
-    return qEff(q, 'multi');
+    return !qIsPercent(q) && qEff(q, 'multi');
   }
   function qIsManual(q) {
-    return qEff(q, 'manual');
+    return !qIsPercent(q) && qEff(q, 'manual');
   }
   function myPicked(qid) {
     return state.myVotes.filter(function (v) { return String(v.q) === String(qid); }).map(function (v) { return String(v.o); });
@@ -3194,6 +3537,27 @@
       notice += '<div class="notice">' + icon('info') + '<span>پاسخ دادن به همه سوال‌ها لازم نیست؛ می‌توانید فقط به سوال‌هایی که می‌خواهید جواب دهید.</span></div>';
     }
     var cards = _qs.map(function (q, i) {
+      if (qIsPercent(q)) {
+        var cfg = qPctCfg(q);
+        var curTxt = ctxText(q.id).trim();
+        var curNum = curTxt === '' ? null : Number(toEnDigits(curTxt));
+        if (curNum !== null && !isFinite(curNum)) curNum = null;
+        var hasVal = curNum !== null;
+        var valAttr = hasVal ? pctCanon(curNum) : pctCanon(cfg.min);
+        var display = hasVal ? pctFmt(curNum) : '—';
+        return '<article class="card q-card pct-card" data-qid="' + q.id + '" data-pmin="' + cfg.min + '" data-pmax="' + cfg.max + '" data-pstep="' + cfg.step + '">' +
+          '<div class="q-head"><span class="num-badge">' + faNum(i + 1) + '</span><h3 class="q-text">' + esc(q.text) + '</h3></div>' +
+          '<div class="pct-box">' +
+            '<div class="pct-head"><span>درصد را با دستگیره مشخص کنید یا دستی بنویسید</span><output class="pct-val" for="pctRange_' + q.id + '">' + display + '</output></div>' +
+            '<input type="range" class="pct-range" id="pctRange_' + q.id + '" min="' + cfg.min + '" max="' + cfg.max + '" step="' + cfg.step + '" value="' + valAttr + '" aria-label="درصد سوال ' + faNum(i + 1) + '">' +
+            '<div class="pct-ends"><span>' + esc(pctFmt(cfg.min)) + '</span><span>' + esc(pctFmt(cfg.max)) + '</span></div>' +
+            '<div class="pct-manual-row"><label for="pctInput_' + q.id + '">درصد دستی (٪):</label>' +
+              '<input type="number" class="input pct-num" id="pctInput_' + q.id + '" min="' + cfg.min + '" max="' + cfg.max + '" step="' + cfg.step + '" value="' + (hasVal ? pctCanon(curNum) : '') + '" placeholder="' + esc(pctFmt(cfg.min)) + ' تا ' + esc(pctFmt(cfg.max)) + '" autocomplete="off"></div>' +
+            '<p class="pct-hint">عدد باید بین ' + esc(pctFmt(cfg.min)) + ' و ' + esc(pctFmt(cfg.max)) + ' و با گام ' + esc(pctFmt(cfg.step)) + ' باشد.</p>' +
+          '</div>' +
+          '<p class="q-error">' + (qEff(q, 'optional') ? 'پاسخ به این سوال اختیاری است.' : 'لطفاً درصد این سوال را مشخص کنید.') + '</p>' +
+        '</article>';
+      }
       var multi = qIsMulti(q);
       var manual = qIsManual(q);
       var picked = ctxPicked(q.id);
@@ -3264,11 +3628,31 @@
     });
   }
   function handleSurveySubmit(form) {
-    var firstBad = null, badManual = false, answers = [], texts = [];
+    var firstBad = null, badManual = false, badPercent = false, answers = [], texts = [];
     surveyQuestions().forEach(function (q) {
       var optional = qEff(q, 'optional');
       var multi = qIsMulti(q);
       var card = form.querySelector('[data-qid="' + q.id + '"]');
+      if (qIsPercent(q)) {
+        var pcfg = qPctCfg(q);
+        var pnumEl = form.querySelector('#pctInput_' + q.id);
+        var praw = pnumEl ? toEnDigits(String(pnumEl.value || '')).trim() : '';
+        if (!praw) {
+          if (optional) { if (card) card.classList.remove('invalid'); }
+          else { if (card) card.classList.add('invalid'); if (!firstBad) firstBad = card; }
+          return;
+        }
+        var pval = Number(praw);
+        if (!pctValid(pcfg, pval)) {
+          if (card) card.classList.add('invalid');
+          if (!firstBad) firstBad = card;
+          badPercent = true;
+          return;
+        }
+        texts.push({ q: q.id, text: pctCanon(pval) });
+        if (card) card.classList.remove('invalid');
+        return;
+      }
       var picked = $$('input[name="q_' + q.id + '"]:checked', form);
       var manualEl = form.querySelector('#manual_' + q.id);
       var manualText = manualEl ? String(manualEl.value || '').trim() : '';
@@ -3292,7 +3676,7 @@
         picked.forEach(function (p) { answers.push([q, p.value]); });
       }
     });
-    if (!answers.length && !texts.length) {
+    if (!answers.length && !texts.length && !firstBad) {
       var firstCard = form.querySelector('.q-card');
       if (firstCard) firstCard.scrollIntoView({ behavior: state.lite ? 'auto' : 'smooth', block: 'center' });
       toast('لطفاً به حداقل یکی از سوال‌ها پاسخ دهید.');
@@ -3300,7 +3684,7 @@
     }
     if (firstBad) {
       firstBad.scrollIntoView({ behavior: state.lite ? 'auto' : 'smooth', block: 'center' });
-      toast(badManual ? ERR_TEXT.manual_or_option : 'لطفاً به سوال‌های ضروری پاسخ دهید.');
+      toast(badManual ? ERR_TEXT.manual_or_option : (badPercent ? ERR_TEXT.bad_percent : 'لطفاً به سوال‌های ضروری پاسخ دهید.'));
       return;
     }
     if (!(isAdmin() && ui.editingUserId) && currentUser.voted) {
@@ -3338,6 +3722,44 @@
       l.classList.toggle('disabled', locked);
       if (inp) inp.disabled = locked;
       if (locked) l.classList.remove('checked');
+    });
+  }
+  function syncPctCardFromRange(r) {
+    var card = r.closest('.q-card');
+    if (!card) return;
+    var num = card.querySelector('.pct-num');
+    var out = card.querySelector('.pct-val');
+    var v = Number(r.value);
+    if (!isFinite(v)) return;
+    if (num) num.value = pctCanon(v);
+    if (out) out.textContent = pctFmt(v);
+    card.classList.remove('invalid');
+  }
+  function pctCardTyped(inp) {
+    var card = inp.closest('.q-card');
+    if (!card) return;
+    var cfg = { min: Number(card.dataset.pmin), max: Number(card.dataset.pmax), step: Number(card.dataset.pstep) };
+    var raw = toEnDigits(String(inp.value || '')).trim();
+    var out = card.querySelector('.pct-val');
+    var rng = card.querySelector('.pct-range');
+    card.classList.remove('invalid');
+    if (!raw) { if (out) out.textContent = '—'; return; }
+    var v = Number(raw);
+    if (!isFinite(v)) { if (out) out.textContent = '—'; return; }
+    if (out) out.textContent = pctFmt(v);
+    if (rng && pctValid(cfg, v)) rng.value = pctCanon(v);
+  }
+  function syncPctCardsFromInputs(root) {
+    $$('#surveyForm .pct-card', root).forEach(function (card) {
+      var inp = card.querySelector('.pct-num'), rng = card.querySelector('.pct-range'), out = card.querySelector('.pct-val');
+      if (!inp || !rng) return;
+      var raw = toEnDigits(String(inp.value || '')).trim();
+      if (!raw) { if (out) out.textContent = '—'; return; }
+      var v = Number(raw);
+      if (!isFinite(v)) { if (out) out.textContent = '—'; return; }
+      if (out) out.textContent = pctFmt(v);
+      var cfg = { min: Number(card.dataset.pmin), max: Number(card.dataset.pmax), step: Number(card.dataset.pstep) };
+      if (pctValid(cfg, v)) rng.value = pctCanon(v);
     });
   }
 
@@ -4325,6 +4747,7 @@
     }
     if (ui.scopeOpen && !t.closest('#scopeBox') && !t.closest('[data-qset]')) openScopeMenu(false);
     if (ui.examQTypeOpen && !t.closest('#examQTypeBox')) { ui.examQTypeOpen = false; applyExamTypeUI(); }
+    if (ui.surveyQTypeOpen && !t.closest('#surveyQTypeBox')) { ui.surveyQTypeOpen = false; applySurveyTypeUI(); }
     if (ui.resultsViewOpen && !t.closest('#resultsViewBox')) openResultsViewMenu(false);
     var a = t.closest('[data-action]');
     if (!a) return;
@@ -4410,6 +4833,15 @@
         ui.examQType = a.dataset.qtype === 'essay' ? 'essay' : 'mcq';
         ui.examQTypeOpen = false;
         applyExamTypeUI();
+        break;
+      case 'toggle-survey-qtype':
+        ui.surveyQTypeOpen = !ui.surveyQTypeOpen;
+        applySurveyTypeUI();
+        break;
+      case 'set-survey-qtype':
+        ui.surveyQType = a.dataset.qtype === 'percent' ? 'percent' : 'mcq';
+        ui.surveyQTypeOpen = false;
+        applySurveyTypeUI();
         break;
       case 'save-grade': handleSaveGrade(a); break;
       case 'toggle-scope':
@@ -4680,6 +5112,8 @@
     if (t.matches('[data-exam-qset]')) { handleExamQSetToggle(t.dataset.examQset, t.checked); return; }
     if (t.matches('[data-scope]')) { handleScopeChange(t); return; }
     if (t.matches('[data-mscope]')) { handleScopeChange(t); return; }
+    if (t.id === 'pctMinInput' || t.id === 'pctMaxInput') { handlePctDraftNumber(t); return; }
+    if (t.id === 'pctStepSel') { handlePctDraftStep(t); return; }
     if ((t.type === 'radio' || t.type === 'checkbox') && t.closest('#surveyForm')) handleSurveyChange(t);
     if (t.closest('#examForm')) {
       var card = t.closest('.q-card');
@@ -4715,6 +5149,9 @@
     }
     if (t.id === 'qText' || t.classList.contains('opt-input')) hideAdminMsg();
     if (t.id === 'quickText') quickMsgShow('');
+    if (t.id === 'pctMinRange' || t.id === 'pctMaxRange') { handlePctDraftRange(t); return; }
+    if (t.classList.contains('pct-range') && t.closest('#surveyForm')) { syncPctCardFromRange(t); return; }
+    if (t.id && t.id.indexOf('pctInput_') === 0 && t.closest('#surveyForm')) { pctCardTyped(t); return; }
     if (t.classList.contains('manual-input') && t.closest('#surveyForm')) {
       var qCard = t.closest('.q-card');
       var qObj = qCard ? findQuestionById(qCard.dataset.qid) : null;
@@ -4798,6 +5235,14 @@
         if (r.checked !== on) { r.checked = on; handleSurveyChange(r); }
       });
     });
+    syncPctCardsFromInputs(document);
+    var pMinEl = $('#pctMinInput'), pMaxEl = $('#pctMaxInput');
+    if (pMinEl && pMaxEl) {
+      var dv = pctDraft();
+      var n1 = Number(toEnDigits(pMinEl.value)), n2 = Number(toEnDigits(pMaxEl.value));
+      if (isFinite(n1) && isFinite(n2) && n1 >= 0 && n2 <= 100 && n1 < n2) { dv.min = Math.round(n1); dv.max = Math.round(n2); }
+      paintPctDual();
+    }
     if (quickOpen) {
       var qc2 = $('#quickCard');
       if (qc2) qc2.hidden = false;

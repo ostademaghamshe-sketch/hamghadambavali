@@ -534,8 +534,8 @@
   .pct-box { margin-top: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
   .pct-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; font-size: 13px; color: var(--ink-soft); }
   .pct-val { font-size: 18px; font-weight: 800; color: var(--gold-deep); flex: none; }
-  .pct-range { width: 100%; accent-color: var(--gold); cursor: pointer; direction: ltr; }
-  .pct-ends { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); direction: ltr; margin-top: 2px; }
+  .pct-range { width: 100%; accent-color: var(--gold); cursor: pointer; direction: rtl; }
+  .pct-ends { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); direction: rtl; margin-top: 2px; }
   .pct-manual-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
   .pct-manual-row label { font-size: 12.5px; font-weight: 600; color: var(--ink-soft); margin: 0; }
   .pct-num { max-width: 130px; padding: 8px 11px; }
@@ -550,7 +550,7 @@
   .pct-setup-row label { font-size: 12.5px; font-weight: 700; margin: 0; }
   .pct-num-input { max-width: 100px; padding: 8px 11px; }
   .pct-step-select { max-width: 190px; padding: 8px 11px; }
-  .dual-range { position: relative; height: 30px; direction: ltr; margin: 4px 0 2px; }
+  .dual-range { position: relative; height: 30px; direction: rtl; margin: 4px 0 2px; }
   .dual-track { position: absolute; top: 50%; left: 0; right: 0; height: 6px; transform: translateY(-50%); border-radius: 999px; background: var(--gold-light); overflow: hidden; }
   .dual-fill { position: absolute; top: 0; bottom: 0; background: var(--gold-grad); }
   .dual-range input[type=range] { position: absolute; top: 0; left: 0; width: 100%; height: 30px; margin: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; }
@@ -1213,7 +1213,7 @@
     single_choice_only: 'در هر سوال فقط می‌توانید یک گزینه را انتخاب کنید.',
     manual_or_option: 'در این سوال یا یکی از گزینه‌ها را انتخاب کنید یا پاسخ دستی بنویسید؛ هر دو با هم مجاز نیست.',
     bad_percent: 'درصد واردشده معتبر نیست. درصد باید بین محدوده تعیین‌شده و با گام مجاز باشد.',
-    bad_pct_settings: 'تنظیمات درصدی درست نیست. محدوده باید بین ۰ تا ۱۰۰ و گام ۵۰، ۲۵، ۲۰، ۱۰، ۵ یا ۲٫۵ باشد.',
+    bad_pct_settings: 'تنظیمات درصدی درست نیست. کمترین و بیشترین باید بین ۰ تا ۱۰۰، مضرب اختلاف و با فاصله حداقل یک اختلاف باشند.',
     empty_text: 'لطفاً متن پیام را بنویسید.',
     too_long: 'متن پیام بیش از حد طولانی است.',
     user_not_found: 'این حساب دیگر وجود ندارد.',
@@ -2541,37 +2541,59 @@
     if (!ui.pctDraft) ui.pctDraft = { min: 0, max: 100, step: 5 };
     return ui.pctDraft;
   }
+  function pctSnap(v, step) {
+    var s = Number(step) || 5;
+    var n = Math.round(Number(v) / s) * s;
+    n = Math.round(n * 1000) / 1000;
+    return Math.max(0, Math.min(100, n));
+  }
+  function pctAligned(v, step) {
+    var s = Number(step) || 5;
+    var k = Number(v) / s;
+    return isFinite(k) && Math.abs(k - Math.round(k)) < 1e-9;
+  }
   function paintPctDual() {
     var d = pctDraft();
     var rMin = $('#pctMinRange'), rMax = $('#pctMaxRange'), nMin = $('#pctMinInput'), nMax = $('#pctMaxInput'), fill = $('#pctFill'), sel = $('#pctStepSel');
-    if (rMin) rMin.value = d.min;
-    if (rMax) rMax.value = d.max;
+    if (rMin) { rMin.step = d.step; rMin.value = d.min; }
+    if (rMax) { rMax.step = d.step; rMax.value = d.max; }
     if (nMin) nMin.value = d.min;
     if (nMax) nMax.value = d.max;
     if (sel) sel.value = String(d.step);
-    if (fill) { fill.style.left = d.min + '%'; fill.style.right = (100 - d.max) + '%'; }
+    if (fill) { fill.style.right = d.min + '%'; fill.style.left = (100 - d.max) + '%'; }
   }
   function handlePctDraftRange(t) {
     var d = pctDraft();
+    var st = Number(d.step) || 5;
     var v = Number(t.value);
     if (!isFinite(v)) return;
-    if (t.id === 'pctMinRange') d.min = Math.min(Math.max(0, Math.round(v)), d.max - 1);
-    else if (t.id === 'pctMaxRange') d.max = Math.max(Math.min(100, Math.round(v)), d.min + 1);
+    v = pctSnap(v, st);
+    if (t.id === 'pctMinRange') d.min = Math.max(0, Math.min(v, Math.round((d.max - st) * 1000) / 1000));
+    else if (t.id === 'pctMaxRange') d.max = Math.min(100, Math.max(v, Math.round((d.min + st) * 1000) / 1000));
     paintPctDual();
   }
   function handlePctDraftNumber(t) {
     var d = pctDraft();
+    var st = Number(d.step) || 5;
     var v = Number(toEnDigits(t.value));
     if (!isFinite(v)) { paintPctDual(); return; }
-    v = Math.round(Math.max(0, Math.min(100, v)));
-    if (t.id === 'pctMinInput') d.min = Math.min(v, d.max - 1);
-    else if (t.id === 'pctMaxInput') d.max = Math.max(v, d.min + 1);
+    v = pctSnap(Math.max(0, Math.min(100, v)), st);
+    if (t.id === 'pctMinInput') d.min = Math.max(0, Math.min(v, Math.round((d.max - st) * 1000) / 1000));
+    else if (t.id === 'pctMaxInput') d.max = Math.min(100, Math.max(v, Math.round((d.min + st) * 1000) / 1000));
     paintPctDual();
   }
   function handlePctDraftStep(t) {
     var st = Number(t.value);
     var d = pctDraft();
     if ([50, 25, 20, 10, 5, 2.5].indexOf(st) !== -1) d.step = st;
+    var s = Number(d.step) || 5;
+    d.min = pctSnap(d.min, s);
+    d.max = pctSnap(d.max, s);
+    if (d.max - d.min < s - 1e-9) {
+      if (d.max + s <= 100 + 1e-9) d.max = Math.round((d.max + s) * 1000) / 1000;
+      else if (d.min - s >= -1e-9) d.min = Math.round((d.min - s) * 1000) / 1000;
+      else { d.min = 0; d.max = s; }
+    }
     paintPctDual();
   }
   function applySurveyTypeUI() {
@@ -2623,8 +2645,8 @@
           '</div>' +
           '<div class="dual-range" id="pctDual">' +
             '<div class="dual-track"><div class="dual-fill" id="pctFill"></div></div>' +
-            '<input type="range" id="pctMinRange" min="0" max="100" step="1" value="' + pd.min + '" aria-label="کمترین درصد">' +
-            '<input type="range" id="pctMaxRange" min="0" max="100" step="1" value="' + pd.max + '" aria-label="بیشترین درصد">' +
+            '<input type="range" id="pctMinRange" min="0" max="100" step="' + pd.step + '" value="' + pd.min + '" aria-label="کمترین درصد">' +
+            '<input type="range" id="pctMaxRange" min="0" max="100" step="' + pd.step + '" value="' + pd.max + '" aria-label="بیشترین درصد">' +
           '</div>' +
           '<div class="pct-setup-row" style="margin-bottom:0">' +
             '<label for="pctStepSel">اختلاف بین درصدها</label>' +
@@ -2637,7 +2659,7 @@
               '<option value="2.5"' + (pd.step === 2.5 ? ' selected' : '') + '>۲٫۵ تا ۲٫۵ تا</option>' +
             '</select>' +
           '</div>' +
-          '<p class="pct-hint">کاربران به جای انتخاب گزینه، با دستگیره یا نوشتن عدد درصد ثبت می‌کنند. مثلاً با گام ۱۰، درصد ۵۵ ثبت نمی‌شود.</p>' +
+          '<p class="pct-hint">کاربران به جای انتخاب گزینه، با دستگیره یا نوشتن عدد درصد ثبت می‌کنند. کمترین و بیشترین محدوده هم‌گام با اختلاف انتخاب می‌شوند؛ مثلاً با اختلاف ۵، محدوده ۳ تا ۱۰۰ مجاز نیست.</p>' +
         '</div>' +
         '<p id="adminMsg" class="form-error"></p>' +
         '<div class="form-actions">' +
@@ -2650,7 +2672,7 @@
         '<p class="quick-help">چند سوال را با گزینه‌هایشان یک‌جا بنویسید؛ سایت خودش آن‌ها را جدا می‌کند. قالب هر سوال:</p>' +
         '<pre class="quick-sample">*متن سوال*\n-گزینه ۱-\n-گزینه ۲-\n\n*متن سوال درصدی*\n_0-100_5_</pre>' +
         '<p class="quick-help">سوال را بین دو <b>*</b> و هر گزینه را در خط بعدی بین دو <b>-</b> بنویسید. حداقل دو گزینه لازم است. برای سوال بعدی، سوال جدید را در خط بعد بنویسید.</p>' +
-        '<p class="quick-help">برای سوال درصدی، بعد از خط سوال، خط محدوده را به شکل <b>_0-100_5_</b> بنویسید؛ ۰ تا ۱۰۰ محدوده درصد و ۵ اختلاف بین درصدهاست (فقط ۵۰، ۲۵، ۲۰، ۱۰، ۵ یا ۲٫۵).</p>' +
+        '<p class="quick-help">برای سوال درصدی، بعد از خط سوال، خط محدوده را به شکل <b>_0-100_5_</b> بنویسید؛ ۰ تا ۱۰۰ محدوده درصد و ۵ اختلاف بین درصدهاست (فقط ۵۰، ۲۵، ۲۰، ۱۰، ۵ یا ۲٫۵). کمترین و بیشترین محدوده باید مضرب اختلاف باشند.</p>' +
         '<textarea id="quickText" class="input quick-input" rows="7" placeholder="*آیا خوب هستید؟*\n-بله-\n-خیر-\n\n*میزان رضایت شما چند درصد است؟*\n_0-100_5_" autocomplete="off"></textarea>' +
         '<p id="quickMsg" class="form-error"></p>' +
         '<div class="form-actions"><button type="button" class="btn btn-gold" data-action="quick-submit">' + icon('check') + ' ثبت همه سوال‌ها</button></div>' +
@@ -2670,6 +2692,7 @@
       var pd = pctDraft();
       if (!(pd.min >= 0 && pd.max <= 100 && pd.min < pd.max)) { showAdminMsg('محدوده درصد باید بین ۰ تا ۱۰۰ و کمترین کمتر از بیشترین باشد.'); return; }
       if ([50, 25, 20, 10, 5, 2.5].indexOf(Number(pd.step)) === -1) { showAdminMsg('اختلاف بین درصدها فقط می‌تواند ۵۰، ۲۵، ۲۰، ۱۰، ۵ یا ۲٫۵ باشد.'); return; }
+      if (!pctAligned(pd.min, pd.step) || !pctAligned(pd.max, pd.step) || pd.max - pd.min < Number(pd.step) - 1e-9) { showAdminMsg('کمترین و بیشترین محدوده باید مضرب اختلاف انتخاب‌شده باشند؛ مثلاً با اختلاف ۵، محدوده ۳ تا ۱۰۰ مجاز نیست.'); return; }
       hideAdminMsg();
       runTask(function () {
         return rpc('add_question', { p_token: token, p_text: text, p_options: [], p_section: 'survey', p_correct: null, p_correct_index: null, p_qtype: 'percent', p_qsettings: { pmin: pd.min, pmax: pd.max, pstep: pd.step } }).then(function () { return pull(); });
@@ -2730,6 +2753,7 @@
         var pmin = Number(rng[1]), pmax = Number(rng[2]), pstep = Number(specParts[1].trim());
         if (!(pmin >= 0 && pmax <= 100 && pmin < pmax)) return { items: [], error: 'خط ' + faNum(i + 1) + ': محدوده درصد باید بین ۰ تا ۱۰۰ و کمترین کمتر از بیشترین باشد.' };
         if ([50, 25, 20, 10, 5, 2.5].indexOf(pstep) === -1) return { items: [], error: 'خط ' + faNum(i + 1) + ': اختلاف بین درصدها فقط ۵۰، ۲۵، ۲۰، ۱۰، ۵ یا ۲٫۵ می‌تواند باشد.' };
+        if (!pctAligned(pmin, pstep) || !pctAligned(pmax, pstep) || pmax - pmin < pstep - 1e-9) return { items: [], error: 'خط ' + faNum(i + 1) + ': کمترین و بیشترین محدوده باید مضرب اختلاف ' + faNum(pstep) + ' باشند؛ مثلاً با اختلاف ۵، محدوده ۳ تا ۱۰۰ مجاز نیست.' };
         cur.qtype = 'percent'; cur.options = []; cur.pmin = pmin; cur.pmax = pmax; cur.pstep = pstep;
       } else if (startsDash || endsDash) {
         var o = s;

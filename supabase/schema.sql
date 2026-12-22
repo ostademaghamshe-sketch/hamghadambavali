@@ -846,6 +846,9 @@ begin
     if v_pstep not in (50, 25, 20, 10, 5, 2.5) then
       raise exception 'bad_pct_settings';
     end if;
+    if mod(v_pmin, v_pstep) <> 0 or mod(v_pmax, v_pstep) <> 0 or (v_pmax - v_pmin) < v_pstep then
+      raise exception 'bad_pct_settings';
+    end if;
     v_qsettings := jsonb_build_object('pmin', v_pmin, 'pmax', v_pmax, 'pstep', v_pstep);
   end if;
 
